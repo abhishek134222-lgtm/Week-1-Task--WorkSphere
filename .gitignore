@@ -1,0 +1,24 @@
+# Secrets
+.env
+.env.*
+!.env.example
+application-local.properties
+*.pem
+*.key
+
+# Frontend
+node_modules/
+dist/
+
+# Backend
+target/
+build/
+*.class
+*.log
+
+# Editor and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
