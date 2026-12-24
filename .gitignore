@@ -22,3 +22,7 @@ build/
 *.iml
 .DS_Store
 Thumbs.db
+
+# Postman
+.postman/
+postman/
