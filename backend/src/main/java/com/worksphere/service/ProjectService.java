@@ -1,0 +1,149 @@
+package com.worksphere.service;
+
+import java.util.List;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.worksphere.dto.ProjectRequest;
+import com.worksphere.dto.ProjectResponse;
+import com.worksphere.exception.ResourceNotFoundException;
+import com.worksphere.model.Project;
+import com.worksphere.model.ProjectStatus;
+import com.worksphere.model.RoleName;
+import com.worksphere.model.Team;
+import com.worksphere.model.TeamMember;
+import com.worksphere.model.TaskStatus;
+import com.worksphere.model.User;
+import com.worksphere.repository.ProjectRepository;
+import com.worksphere.repository.TaskRepository;
+import com.worksphere.repository.TeamMemberRepository;
+
+@Service
+public class ProjectService {
+
+    private final ProjectRepository projectRepository;
+    private final TeamMemberRepository teamMemberRepository;
+    private final TaskRepository taskRepository;
+    private final TeamService teamService;
+
+    public ProjectService(
+            ProjectRepository projectRepository,
+            TeamMemberRepository teamMemberRepository,
+            TaskRepository taskRepository,
+            TeamService teamService) {
+        this.projectRepository = projectRepository;
+        this.teamMemberRepository = teamMemberRepository;
+        this.taskRepository = taskRepository;
+        this.teamService = teamService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProjectResponse> findAllForUser(User currentUser) {
+        List<Project> projects = getAccessibleProjects(currentUser);
+        return projects.stream().map(this::toProjectResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectResponse findById(Long id, User currentUser) {
+        Project project = getEntityById(id);
+        verifyProjectReadAccess(project, currentUser);
+        return toProjectResponse(project);
+    }
+
+    @Transactional
+    public ProjectResponse create(ProjectRequest request, User currentUser) {
+        Team team = teamService.getEntityById(request.teamId());
+        verifyProjectWriteAccess(team, currentUser);
+
+        Project project = new Project();
+        project.setName(request.name().trim());
+        project.setDescription(request.description() == null ? null : request.description().trim());
+        project.setTeam(team);
+        project.setDueDate(request.dueDate());
+        project.setStatus(request.status() == null ? ProjectStatus.ACTIVE : request.status());
+
+        return toProjectResponse(projectRepository.save(project));
+    }
+
+    @Transactional
+    public ProjectResponse update(Long id, ProjectRequest request, User currentUser) {
+        Project project = getEntityById(id);
+        verifyProjectWriteAccess(project.getTeam(), currentUser);
+
+        Team team = teamService.getEntityById(request.teamId());
+        verifyProjectWriteAccess(team, currentUser);
+
+        project.setName(request.name().trim());
+        project.setDescription(request.description() == null ? null : request.description().trim());
+        project.setTeam(team);
+        project.setDueDate(request.dueDate());
+        if (request.status() != null) {
+            project.setStatus(request.status());
+        }
+
+        return toProjectResponse(projectRepository.save(project));
+    }
+
+    @Transactional
+    public void delete(Long id, User currentUser) {
+        Project project = getEntityById(id);
+        verifyProjectWriteAccess(project.getTeam(), currentUser);
+        taskRepository.findByProject_IdOrderByIdAsc(id).forEach(taskRepository::delete);
+        projectRepository.delete(project);
+    }
+
+    public Project getEntityById(Long id) {
+        return projectRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + id));
+    }
+
+    public List<Project> getAccessibleProjects(User currentUser) {
+        return switch (currentUser.getRole().getName()) {
+            case ADMIN -> projectRepository.findAllByOrderByIdAsc();
+            case MANAGER -> projectRepository.findByTeam_Manager_IdOrderByIdAsc(currentUser.getId());
+            case EMPLOYEE -> {
+                List<Long> teamIds = teamMemberRepository.findByUser_Id(currentUser.getId()).stream()
+                        .map(tm -> tm.getTeam().getId())
+                        .toList();
+                yield teamIds.isEmpty() ? List.of() : projectRepository.findByTeam_IdInOrderByIdAsc(teamIds);
+            }
+        };
+    }
+
+    public ProjectResponse toProjectResponse(Project project) {
+        long total = taskRepository.countByProject_Id(project.getId());
+        long completed = taskRepository.countByProject_IdAndStatus(project.getId(), TaskStatus.DONE);
+        return new ProjectResponse(
+                project.getId(),
+                project.getName(),
+                project.getDescription(),
+                project.getTeam().getId(),
+                project.getTeam().getName(),
+                project.getTeam().getManager().getId(),
+                project.getTeam().getManager().getName(),
+                project.getDueDate(),
+                project.getStatus(),
+                total,
+                completed);
+    }
+
+    private void verifyProjectReadAccess(Project project, User currentUser) {
+        RoleName role = currentUser.getRole().getName();
+        if (role == RoleName.ADMIN) return;
+        if (role == RoleName.MANAGER && project.getTeam().getManager().getId().equals(currentUser.getId())) return;
+        boolean inTeam = teamMemberRepository.findByUser_Id(currentUser.getId()).stream()
+                .map(TeamMember::getTeam)
+                .anyMatch(t -> t.getId().equals(project.getTeam().getId()));
+        if (!inTeam) {
+            throw new AccessDeniedException("You do not have access to this project.");
+        }
+    }
+
+    private void verifyProjectWriteAccess(Team team, User currentUser) {
+        RoleName role = currentUser.getRole().getName();
+        if (role == RoleName.ADMIN) return;
+        if (role == RoleName.MANAGER && team.getManager().getId().equals(currentUser.getId())) return;
+        throw new AccessDeniedException("You do not have permission to modify projects for this team.");
+    }
+}
+
