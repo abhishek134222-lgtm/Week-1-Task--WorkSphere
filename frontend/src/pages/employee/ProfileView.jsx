@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 export default function ProfileView() {
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, logout } = useAuth();
+  const navigate = useNavigate();
   const [name, setName] = useState(user?.name || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -29,15 +31,24 @@ export default function ProfileView() {
       }
     }
 
+    const passwordChanged = Boolean(newPassword.trim());
     setSaving(true);
     try {
       await updateProfile({
         name: name.trim(),
-        currentPassword: newPassword.trim() ? currentPassword : null,
+        currentPassword: passwordChanged ? currentPassword : null,
         newPassword: newPassword.trim() || null,
       });
       setCurrentPassword('');
       setNewPassword('');
+      if (passwordChanged) {
+        logout();
+        navigate('/login', {
+          replace: true,
+          state: { message: 'Password updated. Please sign in again.' },
+        });
+        return;
+      }
       setMessage('Profile updated successfully.');
     } catch (err) {
       setError(err.message || 'Failed to update profile.');

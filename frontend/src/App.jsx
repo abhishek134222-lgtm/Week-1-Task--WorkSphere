@@ -26,6 +26,7 @@ const ADMIN_NAV = [
   { to: '/admin/teams', label: 'Teams', icon: UsersRound },
   { to: '/admin/projects', label: 'Projects', icon: Folder },
   { to: '/admin/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/admin/profile', label: 'Profile', icon: User },
 ];
 
 const MANAGER_NAV = [
@@ -34,6 +35,7 @@ const MANAGER_NAV = [
   { to: '/manager/team', label: 'Team', icon: UsersRound },
   { to: '/manager/tasks', label: 'Tasks', icon: CheckSquare },
   { to: '/manager/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/manager/profile', label: 'Profile', icon: User },
 ];
 
 const EMPLOYEE_NAV = [
@@ -109,6 +111,16 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/admin/profile"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AppLayout navItems={ADMIN_NAV}>
+                  <ProfileView />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
 
           {/* Manager routes */}
           <Route
@@ -157,6 +169,16 @@ export default function App() {
               <ProtectedRoute allowedRoles={['MANAGER']}>
                 <AppLayout navItems={MANAGER_NAV}>
                   <ReportsView />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/manager/profile"
+            element={
+              <ProtectedRoute allowedRoles={['MANAGER']}>
+                <AppLayout navItems={MANAGER_NAV}>
+                  <ProfileView />
                 </AppLayout>
               </ProtectedRoute>
             }

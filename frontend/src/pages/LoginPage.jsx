@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const notice = location.state?.message || '';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -63,6 +65,15 @@ export default function LoginPage() {
           <p className="text-sm text-slate-500 mb-7">
             Enter your credentials to access WorkSphere.
           </p>
+
+          {notice && !error && (
+            <div
+              role="status"
+              className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+            >
+              {notice}
+            </div>
+          )}
 
           {error && (
             <div

@@ -1,7 +1,11 @@
 package com.worksphere.security;
 
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.util.Date;
+import java.util.HexFormat;
+import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -41,6 +45,7 @@ public class JwtService {
                 .claim("userId", user.getId())
                 .claim("name", user.getName())
                 .claim("role", user.getRole().getName().name())
+                .claim("pwdFp", computePasswordFingerprint(user.getPasswordHash()))
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(secretKey)
@@ -58,6 +63,36 @@ public class JwtService {
                     && claims.getExpiration().after(new Date());
         } catch (Exception ex) {
             return false;
+        }
+    }
+
+    public boolean isTokenValid(String token, String email, String passwordHash) {
+        try {
+            Claims claims = parseClaims(token);
+            if (!claims.getSubject().equalsIgnoreCase(email) || !claims.getExpiration().after(new Date())) {
+                return false;
+            }
+            String tokenFp = claims.get("pwdFp", String.class);
+            if (tokenFp == null) {
+                return false;
+            }
+            String expectedFp = computePasswordFingerprint(passwordHash);
+            return MessageDigest.isEqual(
+                    tokenFp.getBytes(StandardCharsets.UTF_8),
+                    expectedFp.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private String computePasswordFingerprint(String passwordHash) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(secretKey);
+            byte[] input = (passwordHash == null ? "" : passwordHash).getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(mac.doFinal(input));
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException("Unable to compute password fingerprint", ex);
         }
     }
 
