@@ -3,6 +3,8 @@ package com.worksphere.controller;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -56,16 +58,20 @@ public class UserController {
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public UserResponse update(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest request) {
-        return userService.update(id, request);
+    public UserResponse update(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateUserRequest request,
+            @AuthenticationPrincipal UserDetails principal) {
+        return userService.update(id, request, principal.getUsername());
     }
 
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasRole('ADMIN')")
     public UserResponse updateStatus(
             @PathVariable Long id,
-            @Valid @RequestBody UserStatusRequest request) {
-        return userService.updateStatus(id, request.active());
+            @Valid @RequestBody UserStatusRequest request,
+            @AuthenticationPrincipal UserDetails principal) {
+        return userService.updateStatus(id, request.active(), principal.getUsername());
     }
 }
 

@@ -67,8 +67,18 @@ public class UserService {
     }
 
     @Transactional
-    public UserResponse update(Long id, UpdateUserRequest request) {
+    public UserResponse update(Long id, UpdateUserRequest request, String currentUserEmail) {
         User user = getEntityById(id);
+        boolean isSelf = user.getEmail().equalsIgnoreCase(currentUserEmail);
+        if (isSelf) {
+            if (request.role() != RoleName.ADMIN) {
+                throw new BadRequestException("You cannot demote your own admin account.");
+            }
+            if (Boolean.FALSE.equals(request.active())) {
+                throw new BadRequestException("You cannot deactivate your own account.");
+            }
+        }
+
         String email = request.email().trim().toLowerCase();
         if (!user.getEmail().equalsIgnoreCase(email) && userRepository.existsByEmailIgnoreCase(email)) {
             throw new BadRequestException("A user with this email already exists.");
@@ -88,8 +98,11 @@ public class UserService {
     }
 
     @Transactional
-    public UserResponse updateStatus(Long id, boolean active) {
+    public UserResponse updateStatus(Long id, boolean active, String currentUserEmail) {
         User user = getEntityById(id);
+        if (!active && user.getEmail().equalsIgnoreCase(currentUserEmail)) {
+            throw new BadRequestException("You cannot deactivate your own account.");
+        }
         user.setActive(active);
         return AuthService.toUserResponse(userRepository.save(user));
     }
