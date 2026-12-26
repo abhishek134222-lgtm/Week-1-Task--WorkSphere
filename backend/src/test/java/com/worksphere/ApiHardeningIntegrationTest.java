@@ -167,6 +167,33 @@ class ApiHardeningIntegrationTest {
     }
 
     @Test
+    void changingXForwardedForHeaderCannotBypassLoginRateLimit() throws Exception {
+        String body = "{\"email\":\"admin@test.local\",\"password\":\"wrong\"}";
+        for (int i = 0; i < 5; i++) {
+            int lastOctet = i + 1;
+            mockMvc.perform(post("/api/auth/login")
+                            .header("X-Forwarded-For", "203.0.113." + lastOctet)
+                            .with(req -> {
+                                req.setRemoteAddr("10.0.0.50");
+                                return req;
+                            })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post("/api/auth/login")
+                        .header("X-Forwarded-For", "203.0.113.99")
+                        .with(req -> {
+                            req.setRemoteAddr("10.0.0.50");
+                            return req;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     void malformedJsonInvalidEnumAndWrongParamTypesReturn400() throws Exception {
         mockMvc.perform(post("/api/tasks")
                         .header("Authorization", "Bearer " + adminToken)
@@ -307,3 +334,4 @@ class ApiHardeningIntegrationTest {
         return taskRepository.save(t);
     }
 }
+

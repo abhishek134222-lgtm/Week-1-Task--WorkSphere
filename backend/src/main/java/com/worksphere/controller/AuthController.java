@@ -33,7 +33,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
-        String clientIp = extractClientIp(httpRequest);
+        String clientIp = httpRequest.getRemoteAddr();
         if (loginRateLimiter.isBlocked(request.email(), clientIp)) {
             throw new TooManyRequestsException(
                     "Too many failed login attempts. Please try again in 15 minutes.");
@@ -46,14 +46,6 @@ public class AuthController {
             loginRateLimiter.recordFailure(request.email(), clientIp);
             throw ex;
         }
-    }
-
-    private String extractClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 
     @GetMapping("/me")
