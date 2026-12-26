@@ -1,0 +1,309 @@
+package com.worksphere;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.worksphere.model.Project;
+import com.worksphere.model.ProjectStatus;
+import com.worksphere.model.Role;
+import com.worksphere.model.RoleName;
+import com.worksphere.model.Task;
+import com.worksphere.model.TaskPriority;
+import com.worksphere.model.TaskStatus;
+import com.worksphere.model.Team;
+import com.worksphere.model.User;
+import com.worksphere.repository.ProjectRepository;
+import com.worksphere.repository.RoleRepository;
+import com.worksphere.repository.TaskRepository;
+import com.worksphere.repository.TeamRepository;
+import com.worksphere.repository.UserRepository;
+import com.worksphere.security.JwtService;
+import com.worksphere.security.LoginRateLimiter;
+import java.time.LocalDate;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Transactional
+class ApiHardeningIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private RoleRepository roleRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private TeamRepository teamRepository;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private TaskRepository taskRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private LoginRateLimiter loginRateLimiter;
+
+    private User admin;
+    private User manager;
+    private User activeEmployee;
+    private User inactiveEmployee;
+    private Project project1;
+    private Project project2;
+    private Task taskAssignedToInactive;
+    private String adminToken;
+    private String employeeToken;
+
+    @BeforeEach
+    void setUp() {
+        loginRateLimiter.clearAll();
+
+        Role adminRole = roleRepository.findByName(RoleName.ADMIN)
+                .orElseGet(() -> roleRepository.save(new Role(RoleName.ADMIN)));
+        Role managerRole = roleRepository.findByName(RoleName.MANAGER)
+                .orElseGet(() -> roleRepository.save(new Role(RoleName.MANAGER)));
+        Role employeeRole = roleRepository.findByName(RoleName.EMPLOYEE)
+                .orElseGet(() -> roleRepository.save(new Role(RoleName.EMPLOYEE)));
+
+        admin = createUser("Admin One", "admin@test.local", "SecretPass1!", adminRole, true);
+        manager = createUser("Manager One", "manager@test.local", "SecretPass1!", managerRole, true);
+        activeEmployee = createUser("Active Emp", "active@test.local", "SecretPass1!", employeeRole, true);
+        inactiveEmployee = createUser("Inactive Emp", "inactive@test.local", "SecretPass1!", employeeRole, false);
+
+        Team team = new Team();
+        team.setName("Core Team");
+        team.setManager(manager);
+        team = teamRepository.save(team);
+
+        project1 = createProject("Alpha", team);
+        project2 = createProject("Beta", team);
+        createProject("Gamma", team);
+
+        createTask("Task 1", TaskStatus.TODO, project1, activeEmployee);
+        createTask("Task 2", TaskStatus.DONE, project1, activeEmployee);
+        taskAssignedToInactive = createTask("Legacy Task", TaskStatus.TODO, project2, inactiveEmployee);
+
+        adminToken = jwtService.generateToken(admin);
+        employeeToken = jwtService.generateToken(activeEmployee);
+    }
+
+    @Test
+    void profilePasswordChangeRequiresValidCurrentPassword() throws Exception {
+        mockMvc.perform(put("/api/auth/profile")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Active Emp\",\"newPassword\":\"NewSecret1!\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/auth/profile")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Active Emp\",\"currentPassword\":\"WrongPass!\",\"newPassword\":\"NewSecret1!\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/auth/profile")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Active Emp\",\"currentPassword\":\"SecretPass1!\",\"newPassword\":\"NewSecret1!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Active Emp"));
+    }
+
+    @Test
+    void loginRateLimitsAfterFiveFailuresForSameEmailAndIp() throws Exception {
+        String body = "{\"email\":\"admin@test.local\",\"password\":\"wrong\"}";
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .with(req -> {
+                                req.setRemoteAddr("10.0.0.1");
+                                return req;
+                            })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post("/api/auth/login")
+                        .with(req -> {
+                            req.setRemoteAddr("10.0.0.1");
+                            return req;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isTooManyRequests());
+
+        // Different IP is not blocked
+        mockMvc.perform(post("/api/auth/login")
+                        .with(req -> {
+                            req.setRemoteAddr("10.0.0.2");
+                            return req;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"admin@test.local\",\"password\":\"SecretPass1!\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void malformedJsonInvalidEnumAndWrongParamTypesReturn400() throws Exception {
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{invalid-json"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Bad enum\",\"status\":\"UNKNOWN\",\"projectId\":" + project1.getId() + "}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/tasks/not-a-number")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void missingOrInvalidTokenReturns401AndForbiddenReturns403() throws Exception {
+        mockMvc.perform(get("/api/tasks"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/tasks")
+                        .header("Authorization", "Bearer invalid.jwt.token"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/users")
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminCannotDeactivateOrDemoteSelfViaPatchOrPut() throws Exception {
+        mockMvc.perform(patch("/api/users/" + admin.getId() + "/status")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/users/" + admin.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Admin One\",\"email\":\"admin@test.local\",\"role\":\"MANAGER\",\"active\":true}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/users/" + admin.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Admin One\",\"email\":\"admin@test.local\",\"role\":\"ADMIN\",\"active\":false}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void taskAssignmentRejectsNewInactiveUserButAllowsKeepingExisting() throws Exception {
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"New Task\",\"projectId\":" + project1.getId()
+                                + ",\"assignedToId\":" + inactiveEmployee.getId() + "}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/tasks/" + taskAssignedToInactive.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Updated Legacy Task\",\"projectId\":" + project2.getId()
+                                + ",\"assignedToId\":" + inactiveEmployee.getId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Updated Legacy Task"));
+    }
+
+    @Test
+    void tasksAndProjectsSupportOptionalPaginationWithoutBreakingDefaultShape() throws Exception {
+        mockMvc.perform(get("/api/projects")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].totalTasks").value(2))
+                .andExpect(jsonPath("$[0].completedTasks").value(1));
+
+        mockMvc.perform(get("/api/projects?page=0&size=2")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2));
+
+        mockMvc.perform(get("/api/tasks")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(3));
+
+        mockMvc.perform(get("/api/tasks?page=1&size=2")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(2));
+
+        mockMvc.perform(get("/api/tasks?page=-1&size=10")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
+    }
+
+    private User createUser(String name, String email, String rawPassword, Role role, boolean active) {
+        User u = new User();
+        u.setName(name);
+        u.setEmail(email);
+        u.setPasswordHash(passwordEncoder.encode(rawPassword));
+        u.setRole(role);
+        u.setActive(active);
+        return userRepository.save(u);
+    }
+
+    private Project createProject(String name, Team team) {
+        Project p = new Project();
+        p.setName(name);
+        p.setTeam(team);
+        p.setStatus(ProjectStatus.ACTIVE);
+        p.setDueDate(LocalDate.now().plusDays(10));
+        return projectRepository.save(p);
+    }
+
+    private Task createTask(String title, TaskStatus status, Project project, User assignee) {
+        Task t = new Task();
+        t.setTitle(title);
+        t.setStatus(status);
+        t.setPriority(TaskPriority.MEDIUM);
+        t.setProject(project);
+        t.setAssignedTo(assignee);
+        t.setDueDate(LocalDate.now().plusDays(5));
+        return taskRepository.save(t);
+    }
+}
