@@ -1,10 +1,9 @@
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends maven && rm -rf /var/lib/apt/lists/*
 COPY pom.xml .
-COPY .mvn .mvn
-COPY mvnw .
 COPY src src
-RUN chmod +x mvnw && ./mvnw clean package -DskipTests
+RUN mvn -B clean package -DskipTests
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app
