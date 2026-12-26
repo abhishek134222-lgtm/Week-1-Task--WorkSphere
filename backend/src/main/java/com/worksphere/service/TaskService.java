@@ -79,7 +79,11 @@ public class TaskService {
         task.setProject(project);
 
         if (request.assignedToId() != null) {
-            task.setAssignedTo(userService.getEntityById(request.assignedToId()));
+            User assignee = userService.getEntityById(request.assignedToId());
+            if (!assignee.isActive()) {
+                throw new BadRequestException("Cannot assign task to an inactive user.");
+            }
+            task.setAssignedTo(assignee);
         }
 
         return toTaskResponse(taskRepository.save(task));
@@ -108,9 +112,16 @@ public class TaskService {
             task.setPriority(request.priority());
         }
         task.setDueDate(request.dueDate());
-        task.setAssignedTo(request.assignedToId() != null
-                ? userService.getEntityById(request.assignedToId())
-                : null);
+        Long currentAssigneeId = task.getAssignedTo() != null ? task.getAssignedTo().getId() : null;
+        if (request.assignedToId() != null) {
+            User assignee = userService.getEntityById(request.assignedToId());
+            if (!assignee.isActive() && !request.assignedToId().equals(currentAssigneeId)) {
+                throw new BadRequestException("Cannot assign task to an inactive user.");
+            }
+            task.setAssignedTo(assignee);
+        } else {
+            task.setAssignedTo(null);
+        }
 
         return toTaskResponse(taskRepository.save(task));
     }
