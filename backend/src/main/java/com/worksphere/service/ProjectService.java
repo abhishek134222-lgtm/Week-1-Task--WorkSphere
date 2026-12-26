@@ -1,9 +1,17 @@
 package com.worksphere.service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.worksphere.dto.PageResponse;
 import com.worksphere.dto.ProjectRequest;
 import com.worksphere.dto.ProjectResponse;
 import com.worksphere.exception.ResourceNotFoundException;
@@ -12,9 +20,9 @@ import com.worksphere.model.ProjectStatus;
 import com.worksphere.model.RoleName;
 import com.worksphere.model.Team;
 import com.worksphere.model.TeamMember;
-import com.worksphere.model.TaskStatus;
 import com.worksphere.model.User;
 import com.worksphere.repository.ProjectRepository;
+import com.worksphere.repository.ProjectTaskCounts;
 import com.worksphere.repository.TaskRepository;
 import com.worksphere.repository.TeamMemberRepository;
 
@@ -39,8 +47,31 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public List<ProjectResponse> findAllForUser(User currentUser) {
-        List<Project> projects = getAccessibleProjects(currentUser);
-        return projects.stream().map(this::toProjectResponse).toList();
+        return toProjectResponses(getAccessibleProjects(currentUser));
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ProjectResponse> findPageForUser(User currentUser, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Project> projectPage = switch (currentUser.getRole().getName()) {
+            case ADMIN -> projectRepository.findAllByOrderByIdAsc(pageable);
+            case MANAGER -> projectRepository.findByTeam_Manager_IdOrderByIdAsc(currentUser.getId(), pageable);
+            case EMPLOYEE -> {
+                List<Long> teamIds = teamMemberRepository.findByUser_Id(currentUser.getId()).stream()
+                        .map(tm -> tm.getTeam().getId())
+                        .toList();
+                yield teamIds.isEmpty()
+                        ? new PageImpl<>(List.of(), pageable, 0)
+                        : projectRepository.findByTeam_IdInOrderByIdAsc(teamIds, pageable);
+            }
+        };
+        List<ProjectResponse> content = toProjectResponses(projectPage.getContent());
+        return new PageResponse<>(
+                content,
+                projectPage.getNumber(),
+                projectPage.getSize(),
+                projectPage.getTotalElements(),
+                projectPage.getTotalPages());
     }
 
     @Transactional(readOnly = true)
@@ -110,21 +141,36 @@ public class ProjectService {
         };
     }
 
+    public List<ProjectResponse> toProjectResponses(List<Project> projects) {
+        if (projects.isEmpty()) {
+            return List.of();
+        }
+        List<Long> projectIds = projects.stream().map(Project::getId).toList();
+        Map<Long, ProjectTaskCounts> countsByProject = taskRepository.countTasksByProjectIds(projectIds)
+                .stream()
+                .collect(Collectors.toMap(ProjectTaskCounts::getProjectId, Function.identity()));
+
+        return projects.stream().map(project -> {
+            ProjectTaskCounts counts = countsByProject.get(project.getId());
+            long total = counts != null ? counts.getTotalTasks() : 0L;
+            long completed = counts != null ? counts.getCompletedTasks() : 0L;
+            return new ProjectResponse(
+                    project.getId(),
+                    project.getName(),
+                    project.getDescription(),
+                    project.getTeam().getId(),
+                    project.getTeam().getName(),
+                    project.getTeam().getManager().getId(),
+                    project.getTeam().getManager().getName(),
+                    project.getDueDate(),
+                    project.getStatus(),
+                    total,
+                    completed);
+        }).toList();
+    }
+
     public ProjectResponse toProjectResponse(Project project) {
-        long total = taskRepository.countByProject_Id(project.getId());
-        long completed = taskRepository.countByProject_IdAndStatus(project.getId(), TaskStatus.DONE);
-        return new ProjectResponse(
-                project.getId(),
-                project.getName(),
-                project.getDescription(),
-                project.getTeam().getId(),
-                project.getTeam().getName(),
-                project.getTeam().getManager().getId(),
-                project.getTeam().getManager().getName(),
-                project.getDueDate(),
-                project.getStatus(),
-                total,
-                completed);
+        return toProjectResponses(List.of(project)).getFirst();
     }
 
     private void verifyProjectReadAccess(Project project, User currentUser) {
@@ -146,4 +192,3 @@ public class ProjectService {
         throw new AccessDeniedException("You do not have permission to modify projects for this team.");
     }
 }
-

@@ -1,7 +1,7 @@
 package com.worksphere.controller;
 
-import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.worksphere.dto.TaskRequest;
 import com.worksphere.dto.TaskResponse;
 import com.worksphere.dto.TaskStatusRequest;
+import com.worksphere.exception.BadRequestException;
 import com.worksphere.model.User;
 import com.worksphere.service.AuthService;
 import com.worksphere.service.TaskService;
@@ -37,11 +38,24 @@ public class TaskController {
     }
 
     @GetMapping
-    public List<TaskResponse> getAll(
+    public ResponseEntity<?> getAll(
             @RequestParam(required = false) Long projectId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
             @AuthenticationPrincipal UserDetails principal) {
         User currentUser = authService.getUserEntityByEmail(principal.getUsername());
-        return taskService.findAllForUser(currentUser, projectId);
+        if (page == null && size == null) {
+            return ResponseEntity.ok(taskService.findAllForUser(currentUser, projectId));
+        }
+        int resolvedPage = page != null ? page : 0;
+        int resolvedSize = size != null ? size : 20;
+        if (resolvedPage < 0) {
+            throw new BadRequestException("Query parameter 'page' must be >= 0.");
+        }
+        if (resolvedSize < 1 || resolvedSize > 100) {
+            throw new BadRequestException("Query parameter 'size' must be between 1 and 100.");
+        }
+        return ResponseEntity.ok(taskService.findPageForUser(currentUser, projectId, resolvedPage, resolvedSize));
     }
 
     @GetMapping("/{id}")

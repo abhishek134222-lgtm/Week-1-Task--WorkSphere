@@ -1,9 +1,13 @@
 package com.worksphere.service;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.worksphere.dto.PageResponse;
 import com.worksphere.dto.TaskRequest;
 import com.worksphere.dto.TaskResponse;
 import com.worksphere.exception.BadRequestException;
@@ -52,6 +56,27 @@ public class TaskService {
                     .toList();
         };
         return tasks.stream().map(TaskService::toTaskResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<TaskResponse> findPageForUser(User currentUser, Long projectId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Task> taskPage = switch (currentUser.getRole().getName()) {
+            case ADMIN -> projectId != null
+                    ? taskRepository.findByProject_IdOrderByIdAsc(projectId, pageable)
+                    : taskRepository.findAllByOrderByIdAsc(pageable);
+            case MANAGER -> projectId != null
+                    ? taskRepository.findByProject_Team_Manager_IdAndProject_IdOrderByDueDateAscIdAsc(
+                            currentUser.getId(), projectId, pageable)
+                    : taskRepository.findByProject_Team_Manager_IdOrderByDueDateAscIdAsc(
+                            currentUser.getId(), pageable);
+            case EMPLOYEE -> projectId != null
+                    ? taskRepository.findByAssignedTo_IdAndProject_IdOrderByDueDateAscIdAsc(
+                            currentUser.getId(), projectId, pageable)
+                    : taskRepository.findByAssignedTo_IdOrderByDueDateAscIdAsc(
+                            currentUser.getId(), pageable);
+        };
+        return PageResponse.from(taskPage.map(TaskService::toTaskResponse));
     }
 
     @Transactional(readOnly = true)
