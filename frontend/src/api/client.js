@@ -2,6 +2,12 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:808
 
 const TOKEN_KEY = 'worksphere_token';
 
+let unauthorizedHandler = null;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
 export function getStoredToken() {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -37,6 +43,14 @@ async function request(path, options = {}) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
+    if (response.status === 401 && path !== '/api/auth/login') {
+      setStoredToken(null);
+      if (unauthorizedHandler) {
+        unauthorizedHandler();
+      } else if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
+    }
     const fieldError = data?.errors ? Object.values(data.errors)[0] : null;
     const message = fieldError || data?.message || `Request failed (${response.status})`;
     const error = new Error(message);

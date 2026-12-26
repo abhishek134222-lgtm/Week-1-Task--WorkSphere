@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { authApi, getStoredToken, setStoredToken } from '../api/client';
+import { authApi, getStoredToken, setStoredToken, setUnauthorizedHandler } from '../api/client';
 
 const AuthContext = createContext(null);
 
@@ -19,6 +19,14 @@ export function getDashboardPathForRole(role) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setStoredToken(null);
+      setUser(null);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
 
   useEffect(() => {
     const token = getStoredToken();
