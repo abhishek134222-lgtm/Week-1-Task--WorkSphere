@@ -12,22 +12,48 @@ import com.worksphere.dto.LoginRequest;
 import com.worksphere.dto.LoginResponse;
 import com.worksphere.dto.ProfileUpdateRequest;
 import com.worksphere.dto.UserResponse;
+import com.worksphere.exception.TooManyRequestsException;
+import com.worksphere.security.LoginRateLimiter;
 import com.worksphere.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.security.core.AuthenticationException;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
     private final AuthService authService;
+    private final LoginRateLimiter loginRateLimiter;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, LoginRateLimiter loginRateLimiter) {
         this.authService = authService;
+        this.loginRateLimiter = loginRateLimiter;
     }
 
     @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        String clientIp = extractClientIp(httpRequest);
+        if (loginRateLimiter.isBlocked(request.email(), clientIp)) {
+            throw new TooManyRequestsException(
+                    "Too many failed login attempts. Please try again in 15 minutes.");
+        }
+        try {
+            LoginResponse response = authService.login(request);
+            loginRateLimiter.reset(request.email(), clientIp);
+            return response;
+        } catch (AuthenticationException ex) {
+            loginRateLimiter.recordFailure(request.email(), clientIp);
+            throw ex;
+        }
+    }
+
+    private String extractClientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 
     @GetMapping("/me")
