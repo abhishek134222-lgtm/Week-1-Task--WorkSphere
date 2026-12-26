@@ -17,25 +17,30 @@ import com.worksphere.model.RoleName;
 import com.worksphere.model.Task;
 import com.worksphere.model.TaskPriority;
 import com.worksphere.model.TaskStatus;
+import com.worksphere.model.TeamMemberId;
 import com.worksphere.model.User;
 import com.worksphere.repository.ProjectRepository;
 import com.worksphere.repository.TaskRepository;
+import com.worksphere.repository.TeamMemberRepository;
 
 @Service
 public class TaskService {
 
     private final TaskRepository taskRepository;
     private final ProjectRepository projectRepository;
+    private final TeamMemberRepository teamMemberRepository;
     private final ProjectService projectService;
     private final UserService userService;
 
     public TaskService(
             TaskRepository taskRepository,
             ProjectRepository projectRepository,
+            TeamMemberRepository teamMemberRepository,
             ProjectService projectService,
             UserService userService) {
         this.taskRepository = taskRepository;
         this.projectRepository = projectRepository;
+        this.teamMemberRepository = teamMemberRepository;
         this.projectService = projectService;
         this.userService = userService;
     }
@@ -108,6 +113,7 @@ public class TaskService {
             if (!assignee.isActive()) {
                 throw new BadRequestException("Cannot assign task to an inactive user.");
             }
+            verifyAssigneeInProjectTeam(project, assignee);
             task.setAssignedTo(assignee);
         }
 
@@ -122,7 +128,9 @@ public class TaskService {
         }
         verifyProjectManageAccess(task.getProject(), currentUser);
 
-        if (request.projectId() != null && !request.projectId().equals(task.getProject().getId())) {
+        Long originalProjectId = task.getProject().getId();
+        boolean projectChanged = request.projectId() != null && !request.projectId().equals(originalProjectId);
+        if (projectChanged) {
             Project project = projectService.getEntityById(request.projectId());
             verifyProjectManageAccess(project, currentUser);
             task.setProject(project);
@@ -140,8 +148,12 @@ public class TaskService {
         Long currentAssigneeId = task.getAssignedTo() != null ? task.getAssignedTo().getId() : null;
         if (request.assignedToId() != null) {
             User assignee = userService.getEntityById(request.assignedToId());
-            if (!assignee.isActive() && !request.assignedToId().equals(currentAssigneeId)) {
-                throw new BadRequestException("Cannot assign task to an inactive user.");
+            boolean isExistingAssignment = !projectChanged && request.assignedToId().equals(currentAssigneeId);
+            if (!isExistingAssignment) {
+                if (!assignee.isActive()) {
+                    throw new BadRequestException("Cannot assign task to an inactive user.");
+                }
+                verifyAssigneeInProjectTeam(task.getProject(), assignee);
             }
             task.setAssignedTo(assignee);
         } else {
@@ -227,6 +239,15 @@ public class TaskService {
         if (currentUser.getRole().getName() == RoleName.MANAGER
                 && !project.getTeam().getManager().getId().equals(currentUser.getId())) {
             throw new AccessDeniedException("You can only manage tasks in your own team's projects.");
+        }
+    }
+
+    private void verifyAssigneeInProjectTeam(Project project, User assignee) {
+        Long teamId = project.getTeam().getId();
+        boolean isManager = project.getTeam().getManager().getId().equals(assignee.getId());
+        boolean isMember = teamMemberRepository.existsById(new TeamMemberId(teamId, assignee.getId()));
+        if (!isManager && !isMember) {
+            throw new BadRequestException("Assignee must be a member or manager of the project's team.");
         }
     }
 }

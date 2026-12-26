@@ -3,6 +3,7 @@ package com.worksphere.service;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,7 +61,7 @@ public class TeamService {
         team.setManager(manager);
         Team saved = teamRepository.save(team);
 
-        syncMembers(saved, request.memberIds());
+        syncMembers(saved, request.memberIds(), Set.of());
         return toTeamResponse(saved);
     }
 
@@ -87,7 +88,10 @@ public class TeamService {
         Team saved = teamRepository.save(team);
 
         if (request.memberIds() != null) {
-            syncMembers(saved, request.memberIds());
+            Set<Long> existingMemberIds = teamMemberRepository.findByTeam_Id(saved.getId()).stream()
+                    .map(tm -> tm.getUser().getId())
+                    .collect(Collectors.toSet());
+            syncMembers(saved, request.memberIds(), existingMemberIds);
         }
         return toTeamResponse(saved);
     }
@@ -111,6 +115,9 @@ public class TeamService {
         User user = userService.getEntityById(userId);
         TeamMemberId id = new TeamMemberId(teamId, userId);
         if (!teamMemberRepository.existsById(id)) {
+            if (!user.isActive()) {
+                throw new BadRequestException("Cannot add an inactive user to a team.");
+            }
             teamMemberRepository.save(new TeamMember(team, user));
         }
         return toTeamResponse(team);
@@ -153,12 +160,18 @@ public class TeamService {
         return manager;
     }
 
-    private void syncMembers(Team team, List<Long> memberIds) {
-        teamMemberRepository.deleteByTeam_Id(team.getId());
-        if (memberIds == null || memberIds.isEmpty()) {
+    private void syncMembers(Team team, List<Long> memberIds, Set<Long> existingMemberIds) {
+        if (memberIds == null) {
             return;
         }
         Set<Long> uniqueIds = new LinkedHashSet<>(memberIds);
+        for (Long userId : uniqueIds) {
+            User user = userService.getEntityById(userId);
+            if (!existingMemberIds.contains(userId) && !user.isActive()) {
+                throw new BadRequestException("Cannot add an inactive user to a team.");
+            }
+        }
+        teamMemberRepository.deleteByTeam_Id(team.getId());
         for (Long userId : uniqueIds) {
             User user = userService.getEntityById(userId);
             teamMemberRepository.save(new TeamMember(team, user));

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, ClipboardList, Folder, Plus, Trash2 } from 'lucide-react';
-import { dashboardApi, projectsApi, tasksApi, usersApi } from '../../api/client';
+import { dashboardApi, projectsApi, tasksApi, teamsApi } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import StatCard from '../../components/ui/StatCard';
 import KanbanBoard from '../../components/KanbanBoard';
@@ -21,7 +21,7 @@ export default function ManagerDashboard({ tasksOnly = false }) {
   const [summary, setSummary] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [assignees, setAssignees] = useState([]);
+  const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -35,16 +35,16 @@ export default function ManagerDashboard({ tasksOnly = false }) {
     setLoading(true);
     setError('');
     try {
-      const [summaryData, tasksData, projectsData, assigneesData] = await Promise.all([
+      const [summaryData, tasksData, projectsData, teamsData] = await Promise.all([
         tasksOnly ? Promise.resolve(null) : dashboardApi.summary(),
         tasksApi.list(),
         projectsApi.list(),
-        usersApi.assignees(),
+        teamsApi.list(),
       ]);
       setSummary(summaryData);
       setTasks(tasksData);
       setProjects(projectsData);
-      setAssignees(assigneesData);
+      setTeams(teamsData);
     } catch (err) {
       setError(err.message || 'Failed to load manager workspace.');
     } finally {
@@ -141,6 +141,39 @@ export default function ManagerDashboard({ tasksOnly = false }) {
 
   const openTasksCount = tasks.filter((t) => t.status !== 'DONE').length;
   const completedCount = tasks.filter((t) => t.status === 'DONE').length;
+
+  function getValidAssigneesForProject(projectId) {
+    const project = projects.find((p) => String(p.id) === String(projectId));
+    if (!project) return [];
+    const team = teams.find((t) => t.id === project.teamId);
+    const byId = new Map();
+    if (team) {
+      for (const m of team.members || []) {
+        if (m.active) {
+          byId.set(m.id, { id: m.id, name: m.name });
+        }
+      }
+      if (team.managerId && !byId.has(team.managerId)) {
+        byId.set(team.managerId, { id: team.managerId, name: team.managerName });
+      }
+    } else if (project.managerId) {
+      byId.set(project.managerId, { id: project.managerId, name: project.managerName });
+    }
+    if (
+      editingTask &&
+      editingTask.assignedToId &&
+      String(editingTask.projectId) === String(projectId) &&
+      !byId.has(editingTask.assignedToId)
+    ) {
+      byId.set(editingTask.assignedToId, {
+        id: editingTask.assignedToId,
+        name: editingTask.assignedToName || `User #${editingTask.assignedToId}`,
+      });
+    }
+    return Array.from(byId.values());
+  }
+
+  const validAssignees = getValidAssigneesForProject(form.projectId);
 
   return (
     <div className="space-y-7">
@@ -250,7 +283,18 @@ export default function ManagerDashboard({ tasksOnly = false }) {
               <label className="block text-sm font-medium text-[#1E293B] mb-1">Project</label>
               <select
                 value={form.projectId}
-                onChange={(e) => setForm({ ...form, projectId: e.target.value })}
+                onChange={(e) => {
+                  const nextProjectId = e.target.value;
+                  const nextValid = getValidAssigneesForProject(nextProjectId);
+                  const keepAssignee = nextValid.some(
+                    (u) => String(u.id) === String(form.assignedToId)
+                  );
+                  setForm({
+                    ...form,
+                    projectId: nextProjectId,
+                    assignedToId: keepAssignee ? form.assignedToId : '',
+                  });
+                }}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
               >
                 <option value="">Select project</option>
@@ -270,7 +314,7 @@ export default function ManagerDashboard({ tasksOnly = false }) {
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
               >
                 <option value="">Unassigned</option>
-                {assignees.map((u) => (
+                {validAssignees.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name}
                   </option>

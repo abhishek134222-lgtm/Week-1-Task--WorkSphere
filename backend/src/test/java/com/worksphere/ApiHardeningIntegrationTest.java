@@ -1,5 +1,6 @@
 package com.worksphere;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,10 +15,12 @@ import com.worksphere.model.Task;
 import com.worksphere.model.TaskPriority;
 import com.worksphere.model.TaskStatus;
 import com.worksphere.model.Team;
+import com.worksphere.model.TeamMember;
 import com.worksphere.model.User;
 import com.worksphere.repository.ProjectRepository;
 import com.worksphere.repository.RoleRepository;
 import com.worksphere.repository.TaskRepository;
+import com.worksphere.repository.TeamMemberRepository;
 import com.worksphere.repository.TeamRepository;
 import com.worksphere.repository.UserRepository;
 import com.worksphere.security.JwtService;
@@ -53,6 +56,9 @@ class ApiHardeningIntegrationTest {
     private TeamRepository teamRepository;
 
     @Autowired
+    private TeamMemberRepository teamMemberRepository;
+
+    @Autowired
     private ProjectRepository projectRepository;
 
     @Autowired
@@ -70,7 +76,9 @@ class ApiHardeningIntegrationTest {
     private User admin;
     private User manager;
     private User activeEmployee;
+    private User outsideEmployee;
     private User inactiveEmployee;
+    private Team team;
     private Project project1;
     private Project project2;
     private Task taskAssignedToInactive;
@@ -91,12 +99,14 @@ class ApiHardeningIntegrationTest {
         admin = createUser("Admin One", "admin@test.local", "SecretPass1!", adminRole, true);
         manager = createUser("Manager One", "manager@test.local", "SecretPass1!", managerRole, true);
         activeEmployee = createUser("Active Emp", "active@test.local", "SecretPass1!", employeeRole, true);
+        outsideEmployee = createUser("Outside Emp", "outside@test.local", "SecretPass1!", employeeRole, true);
         inactiveEmployee = createUser("Inactive Emp", "inactive@test.local", "SecretPass1!", employeeRole, false);
 
-        Team team = new Team();
+        team = new Team();
         team.setName("Core Team");
         team.setManager(manager);
         team = teamRepository.save(team);
+        teamMemberRepository.save(new TeamMember(team, activeEmployee));
 
         project1 = createProject("Alpha", team);
         project2 = createProject("Beta", team);
@@ -302,6 +312,90 @@ class ApiHardeningIntegrationTest {
         mockMvc.perform(get("/api/tasks?page=-1&size=10")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void unknownUrlsReturn404AndUnsupportedMethodsReturn405() throws Exception {
+        mockMvc.perform(get("/api/nonexistent-endpoint")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(delete("/api/auth/login")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    void taskAssigneeMustBelongToProjectTeamOrBeItsManager() throws Exception {
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Outside Task\",\"projectId\":" + project1.getId()
+                                + ",\"assignedToId\":" + outsideEmployee.getId() + "}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Team Member Task\",\"projectId\":" + project1.getId()
+                                + ",\"assignedToId\":" + activeEmployee.getId() + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assignedToId").value(activeEmployee.getId()));
+
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Manager Task\",\"projectId\":" + project1.getId()
+                                + ",\"assignedToId\":" + manager.getId() + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assignedToId").value(manager.getId()));
+    }
+
+    @Test
+    void inactiveUserCannotBeAddedAsNewTeamMemberButExistingMemberRemainsEditable() throws Exception {
+        mockMvc.perform(post("/api/teams/" + team.getId() + "/members/" + inactiveEmployee.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/teams/" + team.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Core Team\",\"managerId\":" + manager.getId()
+                                + ",\"memberIds\":[" + activeEmployee.getId() + "," + inactiveEmployee.getId() + "]}"))
+                .andExpect(status().isBadRequest());
+
+        // Legacy team already containing an inactive member can still be edited while keeping them
+        teamMemberRepository.save(new TeamMember(team, inactiveEmployee));
+        mockMvc.perform(put("/api/teams/" + team.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Core Team Renamed\",\"managerId\":" + manager.getId()
+                                + ",\"memberIds\":[" + activeEmployee.getId() + "," + inactiveEmployee.getId() + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Core Team Renamed"));
+    }
+
+    @Test
+    void changingPasswordInvalidatesExistingTokens() throws Exception {
+        mockMvc.perform(get("/api/tasks")
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/auth/profile")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Active Emp\",\"currentPassword\":\"SecretPass1!\",\"newPassword\":\"NewSecret1!\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/tasks")
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"active@test.local\",\"password\":\"NewSecret1!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
     }
 
     private User createUser(String name, String email, String rawPassword, Role role, boolean active) {

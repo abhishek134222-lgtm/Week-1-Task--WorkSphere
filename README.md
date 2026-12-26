@@ -6,6 +6,13 @@ WorkSphere centralizes project, team, and task management in one role-based work
 
 ---
 
+## Live Demo
+
+- **Frontend (Vercel)**: https://worksphere-ivory.vercel.app
+- **Backend Health Check (Render)**: https://worksphere-api-pe4h.onrender.com/api/health
+
+---
+
 ## Features
 
 - **JWT Authentication & Role-Based Access Control (RBAC)**:
