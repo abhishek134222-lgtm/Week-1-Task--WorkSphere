@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 export default function ProfileView() {
   const { user, updateProfile } = useAuth();
   const [name, setName] = useState(user?.name || '');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -17,17 +18,25 @@ export default function ProfileView() {
       setError('Name is required.');
       return;
     }
-    if (newPassword && newPassword.length < 6) {
-      setError('New password must be at least 6 characters.');
-      return;
+    if (newPassword) {
+      if (!currentPassword) {
+        setError('Current password is required to change your password.');
+        return;
+      }
+      if (newPassword.length < 6) {
+        setError('New password must be at least 6 characters.');
+        return;
+      }
     }
 
     setSaving(true);
     try {
       await updateProfile({
         name: name.trim(),
+        currentPassword: newPassword.trim() ? currentPassword : null,
         newPassword: newPassword.trim() || null,
       });
+      setCurrentPassword('');
       setNewPassword('');
       setMessage('Profile updated successfully.');
     } catch (err) {
@@ -89,10 +98,25 @@ export default function ProfileView() {
 
           <div>
             <label className="block text-sm font-medium text-[#1E293B] mb-1">
+              Current Password {newPassword ? '(required)' : '(required to change password)'}
+            </label>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Enter current password"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-[#1E293B] mb-1">
               New Password (optional)
             </label>
             <input
               type="password"
+              autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Leave blank to keep current password"
@@ -114,4 +138,3 @@ export default function ProfileView() {
     </div>
   );
 }
-

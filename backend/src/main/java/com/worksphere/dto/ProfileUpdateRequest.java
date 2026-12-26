@@ -8,7 +8,8 @@ public record ProfileUpdateRequest(
         @Size(max = 100)
         String name,
 
+        String currentPassword,
+
         @Size(min = 6, max = 100, message = "Password must be at least 6 characters")
         String newPassword) {
 }
-

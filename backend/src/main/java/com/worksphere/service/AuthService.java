@@ -9,6 +9,7 @@ import com.worksphere.dto.LoginRequest;
 import com.worksphere.dto.LoginResponse;
 import com.worksphere.dto.ProfileUpdateRequest;
 import com.worksphere.dto.UserResponse;
+import com.worksphere.exception.BadRequestException;
 import com.worksphere.exception.ResourceNotFoundException;
 import com.worksphere.model.User;
 import com.worksphere.repository.UserRepository;
@@ -51,6 +52,12 @@ public class AuthService {
         User user = getUserEntityByEmail(email);
         user.setName(request.name().trim());
         if (request.newPassword() != null && !request.newPassword().isBlank()) {
+            if (request.currentPassword() == null || request.currentPassword().isBlank()) {
+                throw new BadRequestException("Current password is required to change your password.");
+            }
+            if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+                throw new BadRequestException("Current password is incorrect.");
+            }
             user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         }
         return toUserResponse(userRepository.save(user));
