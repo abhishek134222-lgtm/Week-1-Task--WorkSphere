@@ -9,9 +9,13 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { AuthProvider, getDashboardPathForRole, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
+import { ToastProvider } from './context/ToastContext';
+import StartupSplash from './components/StartupSplash';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppLayout from './components/AppLayout';
 import LoginPage from './pages/LoginPage';
+import NotFoundPage from './pages/NotFoundPage';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import ManagerDashboard from './pages/manager/ManagerDashboard';
 import EmployeeDashboard from './pages/employee/EmployeeDashboard';
@@ -54,9 +58,12 @@ function RootRedirect() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
+    <ThemeProvider>
+      <ToastProvider>
+        <StartupSplash>
+          <AuthProvider>
+            <BrowserRouter>
+              <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<RootRedirect />} />
 
@@ -226,10 +233,13 @@ export default function App() {
             }
           />
 
-          <Route path="*" element={<RootRedirect />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
+    </StartupSplash>
+    </ToastProvider>
+    </ThemeProvider>
   );
 }
 

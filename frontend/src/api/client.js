@@ -62,6 +62,14 @@ async function request(path, options = {}) {
   return data;
 }
 
+export const healthApi = {
+  check: async (signal) => {
+    const res = await fetch(`${API_BASE_URL}/api/health`, { signal });
+    if (!res.ok) throw new Error('Health check failed');
+    return res.json();
+  },
+};
+
 export const authApi = {
   login: (payload) => request('/api/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   me: () => request('/api/auth/me'),
