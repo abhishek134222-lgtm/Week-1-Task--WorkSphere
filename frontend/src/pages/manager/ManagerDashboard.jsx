@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardList, Folder, Plus, Trash2, UsersRound } from 'lucide-react';
-import { dashboardApi, projectsApi, tasksApi, teamsApi } from '../../api/client';
+import { CheckCircle2, ClipboardList, Folder, Plus, Presentation, Trash2, UsersRound } from 'lucide-react';
+import { dashboardApi, projectsApi, tasksApi, teamsApi, usersApi } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import StatCard from '../../components/ui/StatCard';
 import KanbanBoard from '../../components/KanbanBoard';
 import Modal from '../../components/ui/Modal';
+import MeetingMode from '../../components/MeetingMode';
 import {
   EmptyState,
   ErrorBanner,
@@ -36,6 +37,8 @@ export default function ManagerDashboard({ tasksOnly = false }) {
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
   const [teams, setTeams] = useState([]);
+  const [workloads, setWorkloads] = useState([]);
+  const [meetingOpen, setMeetingOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -55,16 +58,18 @@ export default function ManagerDashboard({ tasksOnly = false }) {
     }
     setError('');
     try {
-      const [summaryData, tasksData, projectsData, teamsData] = await Promise.all([
+      const [summaryData, tasksData, projectsData, teamsData, workloadData] = await Promise.all([
         tasksOnly ? Promise.resolve(null) : dashboardApi.summary(),
         tasksApi.list(),
         projectsApi.list(),
         teamsApi.list(),
+        usersApi.workload().catch(() => []),
       ]);
       setSummary(summaryData);
       setTasks(tasksData);
       setProjects(projectsData);
       setTeams(teamsData);
+      setWorkloads(workloadData);
       setLastUpdated(new Date());
     } catch (err) {
       const msg = err.message || 'Failed to load manager workspace.';
@@ -260,6 +265,18 @@ export default function ManagerDashboard({ tasksOnly = false }) {
 
   const validAssignees = getValidAssigneesForProject(form.projectId);
 
+  const workloadByUserId = useMemo(() => {
+    const map = new Map();
+    for (const w of workloads) {
+      map.set(w.userId, w);
+    }
+    return map;
+  }, [workloads]);
+
+  const selectedWorkload = form.assignedToId
+    ? workloadByUserId.get(Number(form.assignedToId))
+    : null;
+
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -320,9 +337,19 @@ export default function ManagerDashboard({ tasksOnly = false }) {
             <DueThisWeekList tasks={tasks} onSelectTask={openEditModal} />
 
             <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-[#1E293B]">Team Workload</h3>
-                <UsersRound className="h-4 w-4 text-slate-400" />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMeetingOpen(true)}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-medium text-[#1E293B] cursor-pointer"
+                  >
+                    <Presentation className="h-3.5 w-3.5" />
+                    <span>Meeting Mode</span>
+                  </button>
+                  <UsersRound className="h-4 w-4 text-slate-400 hidden sm:block" />
+                </div>
               </div>
               {teamWorkload.length === 0 ? (
                 <p className="text-xs text-slate-500">No team members found.</p>
@@ -467,12 +494,33 @@ export default function ManagerDashboard({ tasksOnly = false }) {
                 className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
               >
                 <option value="">Unassigned</option>
-                {validAssignees.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
+                {validAssignees.map((u) => {
+                  const w = workloadByUserId.get(u.id);
+                  const suffix = w
+                    ? ` (${w.openTasks} open, ${w.overdueTasks} overdue — ${w.level})`
+                    : '';
+                  return (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                      {suffix}
+                    </option>
+                  );
+                })}
               </select>
+              {selectedWorkload && (
+                <p
+                  className={`mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+                    selectedWorkload.level === 'GREEN'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : selectedWorkload.level === 'RED'
+                        ? 'bg-red-50 text-red-700'
+                        : 'bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  Workload: {selectedWorkload.openTasks} open, {selectedWorkload.overdueTasks} overdue (
+                  {selectedWorkload.level})
+                </p>
+              )}
             </div>
           </div>
 
@@ -573,6 +621,13 @@ export default function ManagerDashboard({ tasksOnly = false }) {
           </div>
         </form>
       </Modal>
+
+      <MeetingMode
+        open={meetingOpen}
+        onClose={() => setMeetingOpen(false)}
+        members={teamWorkload}
+        tasks={tasks}
+      />
     </div>
   );
 }

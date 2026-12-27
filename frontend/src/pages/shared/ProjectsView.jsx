@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Calendar, Eye, Folder, Plus, Search, Trash2, X } from 'lucide-react';
+import { Calendar, Copy, Eye, Folder, Plus, Search, Trash2, X } from 'lucide-react';
 import { projectsApi, tasksApi, teamsApi } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -608,6 +608,51 @@ export default function ProjectsView() {
                     </div>
                   )}
                 </div>
+
+                {(() => {
+                  const todayStr = new Date().toISOString().slice(0, 10);
+                  const completed = detailTasks.filter((t) => t.status === 'DONE').length;
+                  const pending = detailTasks.filter((t) => t.status !== 'DONE').length;
+                  const overdue = detailTasks.filter(
+                    (t) => t.status !== 'DONE' && t.dueDate && t.dueDate < todayStr
+                  ).length;
+                  const story = [
+                    `Project Story: ${detailProject.name}`,
+                    `Team: ${detailProject.teamName} (Manager: ${detailProject.managerName})`,
+                    `Status: ${detailProject.status.replace('_', ' ')}${
+                      detailProject.dueDate ? ` | Due: ${detailProject.dueDate}` : ''
+                    }`,
+                    `Summary: ${completed} completed, ${pending} pending, ${overdue} overdue (${detailTasks.length} visible tasks).`,
+                  ].join('\n');
+
+                  return (
+                    <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          Project Story
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(story);
+                              toast.success('Project story copied.');
+                            } catch {
+                              toast.error('Unable to copy project story.');
+                            }
+                          }}
+                          className="min-h-[36px] inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#1E293B] hover:bg-slate-50 cursor-pointer"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copy</span>
+                        </button>
+                      </div>
+                      <pre className="whitespace-pre-wrap font-sans text-xs text-slate-600 leading-relaxed">
+                        {story}
+                      </pre>
+                    </div>
+                  );
+                })()}
               </>
             )}
           </div>

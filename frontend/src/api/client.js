@@ -83,6 +83,7 @@ export const dashboardApi = {
 export const usersApi = {
   list: () => request('/api/users'),
   assignees: () => request('/api/users/assignees'),
+  workload: () => request('/api/users/workload'),
   create: (payload) => request('/api/users', { method: 'POST', body: JSON.stringify(payload) }),
   update: (id, payload) => request(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   updateStatus: (id, active) =>
@@ -125,5 +126,11 @@ export const tasksApi = {
   updateStatus: (id, status) =>
     request(`/api/tasks/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   remove: (id) => request(`/api/tasks/${id}`, { method: 'DELETE' }),
+};
+
+export const kudosApi = {
+  send: (payload) => request('/api/kudos', { method: 'POST', body: JSON.stringify(payload) }),
+  received: () => request('/api/kudos/received'),
+  sent: () => request('/api/kudos/sent'),
 };
 

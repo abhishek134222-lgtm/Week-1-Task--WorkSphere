@@ -592,6 +592,85 @@ class ApiHardeningIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void assigneeWorkloadIncludesTasksAcrossAllProjectsAndComputesThresholds() throws Exception {
+        // Create another manager + project not owned by manager1, assign 3 overdue tasks to activeEmployee
+        Role managerRole = roleRepository.findByName(RoleName.MANAGER).orElseThrow();
+        User otherManager = createUser("Other Mgr", "othermgr@test.local", "SecretPass1!", managerRole, true);
+        Team otherTeam = new Team();
+        otherTeam.setName("Other Team");
+        otherTeam.setManager(otherManager);
+        otherTeam = teamRepository.save(otherTeam);
+        Project otherProject = createProject("Other Proj", otherTeam);
+
+        for (int i = 0; i < 3; i++) {
+            Task overdue = new Task();
+            overdue.setTitle("Cross-Project Overdue " + i);
+            overdue.setStatus(TaskStatus.TODO);
+            overdue.setPriority(TaskPriority.HIGH);
+            overdue.setProject(otherProject);
+            overdue.setAssignedTo(activeEmployee);
+            overdue.setDueDate(LocalDate.now().minusDays(2));
+            taskRepository.save(overdue);
+        }
+
+        // Manager token can see activeEmployee's total workload across all projects (1 from project1 + 3 overdue = 4 open, 3 overdue -> RED)
+        String managerToken = jwtService.generateToken(manager);
+        mockMvc.perform(get("/api/users/workload")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.userId==" + activeEmployee.getId() + ")].openTasks").value(4))
+                .andExpect(jsonPath("$[?(@.userId==" + activeEmployee.getId() + ")].overdueTasks").value(3))
+                .andExpect(jsonPath("$[?(@.userId==" + activeEmployee.getId() + ")].level").value("RED"));
+    }
+
+    @Test
+    void kudosAllowsOneMessagePerCompletedTaskInOwnProjectAndBlocksDuplicates() throws Exception {
+        String managerToken = jwtService.generateToken(manager);
+        // Find Task 2 (DONE, assigned to activeEmployee, in manager's project1)
+        Task doneTask = taskRepository.findByProject_IdOrderByIdAsc(project1.getId()).stream()
+                .filter(t -> t.getStatus() == TaskStatus.DONE)
+                .findFirst()
+                .orElseThrow();
+
+        // Employee cannot send kudos (403)
+        mockMvc.perform(post("/api/kudos")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":" + doneTask.getId() + ",\"message\":\"Nice!\"}"))
+                .andExpect(status().isForbidden());
+
+        // Blank or >200 char message returns 400
+        mockMvc.perform(post("/api/kudos")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":" + doneTask.getId() + ",\"message\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+
+        // Manager sends valid kudos
+        mockMvc.perform(post("/api/kudos")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":" + doneTask.getId() + ",\"message\":\"Great work delivering on time!\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.message").value("Great work delivering on time!"))
+                .andExpect(jsonPath("$.recipientId").value(activeEmployee.getId()));
+
+        // Duplicate kudos for same task returns 409
+        mockMvc.perform(post("/api/kudos")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":" + doneTask.getId() + ",\"message\":\"Second kudos\"}"))
+                .andExpect(status().isConflict());
+
+        // Employee sees received kudos
+        mockMvc.perform(get("/api/kudos/received")
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].message").value("Great work delivering on time!"));
+    }
+
     private User createUser(String name, String email, String rawPassword, Role role, boolean active) {
         User u = new User();
         u.setName(name);

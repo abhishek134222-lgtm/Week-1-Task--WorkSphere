@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   CheckCircle2,
   Clock,
   Copy,
@@ -9,9 +10,10 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { projectsApi, tasksApi, usersApi } from '../../api/client';
+import { kudosApi, projectsApi, tasksApi, usersApi } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import Modal from '../../components/ui/Modal';
 import StatCard from '../../components/ui/StatCard';
 import {
   EmptyState,
@@ -74,14 +76,22 @@ export default function TaskHistoryPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
+  const [sentKudosTaskIds, setSentKudosTaskIds] = useState(new Set());
+  const [kudosTarget, setKudosTarget] = useState(null);
+  const [kudosMessage, setKudosMessage] = useState('');
+  const [kudosError, setKudosError] = useState('');
+  const [sendingKudos, setSendingKudos] = useState(false);
+
   async function loadLookups() {
     try {
-      const [projectsData, assigneesData] = await Promise.all([
+      const [projectsData, assigneesData, sentKudos] = await Promise.all([
         projectsApi.list(),
         isManagerOrAdmin ? usersApi.assignees() : Promise.resolve([]),
+        isManagerOrAdmin ? kudosApi.sent().catch(() => []) : Promise.resolve([]),
       ]);
       setProjects(projectsData);
       setAssignees(assigneesData);
+      setSentKudosTaskIds(new Set(sentKudos.map((k) => k.taskId)));
     } catch {
       // Lookups are optional enhancements; main history fetch reports errors
     }
@@ -231,6 +241,33 @@ export default function TaskHistoryPage() {
       await loadHistory({ silent: true });
     } catch (err) {
       toast.error(err.message || 'Failed to reopen task.');
+    }
+  }
+
+  async function handleSendKudos(e) {
+    e.preventDefault();
+    if (!kudosTarget) return;
+    setKudosError('');
+    const trimmed = kudosMessage.trim();
+    if (!trimmed) {
+      setKudosError('Please enter a short kudos message.');
+      return;
+    }
+    if (trimmed.length > 200) {
+      setKudosError('Kudos message must be 200 characters or less.');
+      return;
+    }
+    setSendingKudos(true);
+    try {
+      await kudosApi.send({ taskId: kudosTarget.id, message: trimmed });
+      setSentKudosTaskIds((prev) => new Set([...prev, kudosTarget.id]));
+      toast.success(`Kudos sent to ${kudosTarget.assignedToName}.`);
+      setKudosTarget(null);
+      setKudosMessage('');
+    } catch (err) {
+      setKudosError(err.message || 'Failed to send kudos.');
+    } finally {
+      setSendingKudos(false);
     }
   }
 
@@ -397,6 +434,11 @@ export default function TaskHistoryPage() {
                   {items.map((task) => {
                     const late = isLate(task);
                     const canReopen = task.assignedToId === currentUser?.id;
+                    const canSendKudos =
+                      isManagerOrAdmin &&
+                      task.assignedToId &&
+                      task.assignedToId !== currentUser?.id;
+                    const alreadySent = sentKudosTaskIds.has(task.id);
                     return (
                       <div
                         key={task.id}
@@ -414,6 +456,12 @@ export default function TaskHistoryPage() {
                             >
                               {late ? 'Late' : 'On time'}
                             </span>
+                            {alreadySent && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#EEF2F7] text-[#26344B]">
+                                <Award className="h-3 w-3 text-amber-500" />
+                                Kudos sent
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-slate-500">
                             {task.projectName} • {task.assignedToName || 'Unassigned'} • Completed{' '}
@@ -422,16 +470,32 @@ export default function TaskHistoryPage() {
                           </p>
                         </div>
 
-                        {canReopen && (
-                          <button
-                            type="button"
-                            onClick={() => handleReopen(task)}
-                            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-[#1E293B] hover:bg-slate-50 cursor-pointer shrink-0"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            <span>Reopen</span>
-                          </button>
-                        )}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {canSendKudos && !alreadySent && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setKudosTarget(task);
+                                setKudosMessage('');
+                                setKudosError('');
+                              }}
+                              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-[#1E293B] hover:bg-slate-50 cursor-pointer"
+                            >
+                              <Award className="h-3.5 w-3.5 text-amber-500" />
+                              <span>Send Kudos</span>
+                            </button>
+                          )}
+                          {canReopen && (
+                            <button
+                              type="button"
+                              onClick={() => handleReopen(task)}
+                              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-[#1E293B] hover:bg-slate-50 cursor-pointer"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              <span>Reopen</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -467,6 +531,58 @@ export default function TaskHistoryPage() {
           )}
         </div>
       )}
+
+      <Modal
+        open={Boolean(kudosTarget)}
+        title={kudosTarget ? `Send Kudos to ${kudosTarget.assignedToName}` : 'Send Kudos'}
+        onClose={() => setKudosTarget(null)}
+      >
+        {kudosTarget && (
+          <form onSubmit={handleSendKudos} className="space-y-4">
+            <p className="text-xs text-slate-500">
+              Task: <span className="font-medium text-[#1E293B]">{kudosTarget.title}</span>
+            </p>
+            {kudosError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {kudosError}
+              </div>
+            )}
+            <div>
+              <label htmlFor="kudos-msg" className="block text-sm font-medium text-[#1E293B] mb-1">
+                Message (max 200 characters)
+              </label>
+              <textarea
+                id="kudos-msg"
+                rows={3}
+                maxLength={200}
+                value={kudosMessage}
+                onChange={(e) => setKudosMessage(e.target.value)}
+                placeholder="Great turnaround on this deliverable!"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
+              />
+              <p className="text-[11px] text-slate-400 mt-1 text-right">
+                {kudosMessage.trim().length}/200
+              </p>
+            </div>
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setKudosTarget(null)}
+                className="min-h-[44px] rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={sendingKudos}
+                className="min-h-[44px] rounded-lg bg-[#26344B] hover:bg-[#1E293B] disabled:opacity-60 px-4 py-2 text-sm font-medium text-white cursor-pointer"
+              >
+                {sendingKudos ? 'Sending...' : 'Send Kudos'}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

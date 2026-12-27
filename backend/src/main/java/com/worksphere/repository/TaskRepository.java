@@ -1,5 +1,6 @@
 package com.worksphere.repository;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Page;
@@ -38,4 +39,14 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
             GROUP BY t.project.id
             """)
     List<ProjectTaskCounts> countTasksByProjectIds(@Param("projectIds") Collection<Long> projectIds);
+
+    @Query("""
+            SELECT t.assignedTo.id AS userId,
+                   COUNT(t) AS openTasks,
+                   SUM(CASE WHEN t.dueDate IS NOT NULL AND t.dueDate < :today THEN 1 ELSE 0 END) AS overdueTasks
+            FROM Task t
+            WHERE t.assignedTo IS NOT NULL AND t.status <> com.worksphere.model.TaskStatus.DONE
+            GROUP BY t.assignedTo.id
+            """)
+    List<UserWorkloadCounts> countWorkloadByAssignee(@Param("today") LocalDate today);
 }
