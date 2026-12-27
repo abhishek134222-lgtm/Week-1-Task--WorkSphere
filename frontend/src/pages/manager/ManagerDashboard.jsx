@@ -189,6 +189,16 @@ export default function ManagerDashboard({ tasksOnly = false }) {
   const openTasksCount = tasks.filter((t) => t.status !== 'DONE').length;
   const completedCount = tasks.filter((t) => t.status === 'DONE').length;
 
+  const boardTasks = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setHours(0, 0, 0, 0);
+    cutoff.setDate(cutoff.getDate() - 7);
+    return tasks.filter((t) => {
+      if (t.status !== 'DONE' || !t.completedAt) return true;
+      return new Date(`${t.completedAt}T00:00:00`) >= cutoff;
+    });
+  }, [tasks]);
+
   const teamWorkload = useMemo(() => {
     const memberMap = new Map();
     for (const team of teams) {
@@ -358,15 +368,15 @@ export default function ManagerDashboard({ tasksOnly = false }) {
 
         {loading ? (
           <SkeletonBoard />
-        ) : tasks.length === 0 ? (
+        ) : boardTasks.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
-            title="No tasks yet"
-            description="Create a task to start tracking work across your projects."
+            title="No active tasks"
+            description="Create a task or check Task History for older completed work."
           />
         ) : (
           <KanbanBoard
-            tasks={tasks}
+            tasks={boardTasks}
             onStatusChange={handleStatusChange}
             onSelectTask={openEditModal}
             canChangeStatus

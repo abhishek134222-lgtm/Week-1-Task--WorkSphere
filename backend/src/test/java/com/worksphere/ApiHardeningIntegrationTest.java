@@ -553,6 +553,45 @@ class ApiHardeningIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void taskHistoryFiltersSortsComputesTotalsAndEnforcesPermissions() throws Exception {
+        // Task 2 is DONE with dueDate +5d and completedAt today -> On time
+        // Create an older late task for activeEmployee
+        Task lateTask = new Task();
+        lateTask.setTitle("Late Completed Task");
+        lateTask.setStatus(TaskStatus.DONE);
+        lateTask.setPriority(TaskPriority.HIGH);
+        lateTask.setProject(project1);
+        lateTask.setAssignedTo(activeEmployee);
+        lateTask.setDueDate(LocalDate.now().minusDays(5));
+        lateTask.setCompletedAt(LocalDate.now().minusDays(2));
+        taskRepository.save(lateTask);
+
+        // Employee sees their own DONE tasks sorted newest first (Task 2 then Late Completed Task)
+        mockMvc.perform(get("/api/tasks/history")
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completed").value(2))
+                .andExpect(jsonPath("$.onTime").value(1))
+                .andExpect(jsonPath("$.late").value(1))
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].title").value("Task 2"))
+                .andExpect(jsonPath("$.content[1].title").value("Late Completed Task"));
+
+        // Search + date filter
+        mockMvc.perform(get("/api/tasks/history?search=Late&from=" + LocalDate.now().minusDays(3))
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completed").value(1))
+                .andExpect(jsonPath("$.late").value(1))
+                .andExpect(jsonPath("$.content[0].title").value("Late Completed Task"));
+
+        // Invalid range (from > to) returns 400
+        mockMvc.perform(get("/api/tasks/history?from=2026-12-10&to=2026-12-01")
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isBadRequest());
+    }
+
     private User createUser(String name, String email, String rawPassword, Role role, boolean active) {
         User u = new User();
         u.setName(name);

@@ -3,6 +3,7 @@ import {
   BarChart3,
   CheckSquare,
   Folder,
+  History,
   LayoutGrid,
   User,
   Users,
@@ -23,6 +24,7 @@ import TeamsView from './pages/shared/TeamsView';
 import ProjectsView from './pages/shared/ProjectsView';
 import ReportsView from './pages/shared/ReportsView';
 import ProfileView from './pages/employee/ProfileView';
+import TaskHistoryPage from './pages/shared/TaskHistoryPage';
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutGrid, end: true },
@@ -38,6 +40,7 @@ const MANAGER_NAV = [
   { to: '/manager/projects', label: 'Projects', icon: Folder },
   { to: '/manager/team', label: 'Team', icon: UsersRound },
   { to: '/manager/tasks', label: 'Tasks', icon: CheckSquare },
+  { to: '/manager/history', label: 'History', icon: History },
   { to: '/manager/reports', label: 'Reports', icon: BarChart3 },
   { to: '/manager/profile', label: 'Profile', icon: User },
 ];
@@ -45,6 +48,7 @@ const MANAGER_NAV = [
 const EMPLOYEE_NAV = [
   { to: '/employee', label: 'Dashboard', icon: LayoutGrid, end: true },
   { to: '/employee/tasks', label: 'My Tasks', icon: CheckSquare },
+  { to: '/employee/history', label: 'History', icon: History },
   { to: '/employee/projects', label: 'Projects', icon: Folder },
   { to: '/employee/profile', label: 'Profile', icon: User },
 ];
@@ -171,6 +175,16 @@ export default function App() {
             }
           />
           <Route
+            path="/manager/history"
+            element={
+              <ProtectedRoute allowedRoles={['MANAGER']}>
+                <AppLayout navItems={MANAGER_NAV}>
+                  <TaskHistoryPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/manager/reports"
             element={
               <ProtectedRoute allowedRoles={['MANAGER']}>
@@ -208,6 +222,16 @@ export default function App() {
               <ProtectedRoute allowedRoles={['EMPLOYEE']}>
                 <AppLayout navItems={EMPLOYEE_NAV}>
                   <EmployeeDashboard tasksOnly />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/employee/history"
+            element={
+              <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+                <AppLayout navItems={EMPLOYEE_NAV}>
+                  <TaskHistoryPage />
                 </AppLayout>
               </ProtectedRoute>
             }

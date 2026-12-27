@@ -110,6 +110,16 @@ export const projectsApi = {
 
 export const tasksApi = {
   list: (projectId) => request(projectId ? `/api/tasks?projectId=${projectId}` : '/api/tasks'),
+  history: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        query.set(k, String(v));
+      }
+    });
+    const qs = query.toString();
+    return request(qs ? `/api/tasks/history?${qs}` : '/api/tasks/history');
+  },
   create: (payload) => request('/api/tasks', { method: 'POST', body: JSON.stringify(payload) }),
   update: (id, payload) => request(`/api/tasks/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   updateStatus: (id, status) =>

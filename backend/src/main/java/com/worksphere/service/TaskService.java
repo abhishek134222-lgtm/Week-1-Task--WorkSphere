@@ -1,5 +1,7 @@
 package com.worksphere.service;
 
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -8,6 +10,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.worksphere.dto.PageResponse;
+import com.worksphere.dto.TaskHistoryResponse;
 import com.worksphere.dto.TaskRequest;
 import com.worksphere.dto.TaskResponse;
 import com.worksphere.exception.BadRequestException;
@@ -82,6 +85,75 @@ public class TaskService {
                             currentUser.getId(), pageable);
         };
         return PageResponse.from(taskPage.map(TaskService::toTaskResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public TaskHistoryResponse findHistoryForUser(
+            User currentUser,
+            int page,
+            int size,
+            String search,
+            Long projectId,
+            Long assigneeId,
+            LocalDate from,
+            LocalDate to) {
+        if (page < 0) {
+            throw new BadRequestException("Query parameter 'page' must be >= 0.");
+        }
+        if (size < 1 || size > 100) {
+            throw new BadRequestException("Query parameter 'size' must be between 1 and 100.");
+        }
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BadRequestException("'from' date must not be after 'to' date.");
+        }
+
+        List<Task> scoped = switch (currentUser.getRole().getName()) {
+            case ADMIN -> taskRepository.findAllByOrderByIdAsc();
+            case MANAGER -> taskRepository.findByProject_Team_Manager_IdOrderByDueDateAscIdAsc(currentUser.getId());
+            case EMPLOYEE -> taskRepository.findByAssignedTo_IdOrderByDueDateAscIdAsc(currentUser.getId());
+        };
+
+        String query = search == null ? "" : search.trim().toLowerCase();
+        Comparator<Task> newestFirst = Comparator
+                .comparing(Task::getCompletedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(Task::getId, Comparator.reverseOrder());
+
+        List<Task> filtered = scoped.stream()
+                .filter(t -> t.getStatus() == TaskStatus.DONE)
+                .filter(t -> projectId == null || t.getProject().getId().equals(projectId))
+                .filter(t -> assigneeId == null
+                        || (t.getAssignedTo() != null && t.getAssignedTo().getId().equals(assigneeId)))
+                .filter(t -> from == null
+                        || (t.getCompletedAt() != null && !t.getCompletedAt().isBefore(from)))
+                .filter(t -> to == null
+                        || (t.getCompletedAt() != null && !t.getCompletedAt().isAfter(to)))
+                .filter(t -> query.isEmpty()
+                        || t.getTitle().toLowerCase().contains(query)
+                        || (t.getDescription() != null && t.getDescription().toLowerCase().contains(query))
+                        || t.getProject().getName().toLowerCase().contains(query)
+                        || (t.getAssignedTo() != null
+                                && t.getAssignedTo().getName().toLowerCase().contains(query)))
+                .sorted(newestFirst)
+                .toList();
+
+        long completed = filtered.size();
+        long late = filtered.stream()
+                .filter(t -> t.getDueDate() != null
+                        && t.getCompletedAt() != null
+                        && t.getCompletedAt().isAfter(t.getDueDate()))
+                .count();
+        long onTime = completed - late;
+
+        int totalPages = completed == 0 ? 0 : (int) Math.ceil((double) completed / size);
+        int start = page * size;
+        List<TaskResponse> pageContent = start >= filtered.size()
+                ? List.of()
+                : filtered.subList(start, Math.min(start + size, filtered.size()))
+                        .stream()
+                        .map(TaskService::toTaskResponse)
+                        .toList();
+
+        return new TaskHistoryResponse(pageContent, page, size, completed, totalPages, completed, onTime, late);
     }
 
     @Transactional(readOnly = true)

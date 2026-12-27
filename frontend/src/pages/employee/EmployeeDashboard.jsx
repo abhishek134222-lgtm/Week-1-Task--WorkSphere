@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Calendar, CheckCircle2, ClipboardList, Clock, User } from 'lucide-react';
 import { dashboardApi, tasksApi } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -96,6 +96,16 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
 
   const completedCount = tasks.filter((t) => t.status === 'DONE').length;
 
+  const boardTasks = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setHours(0, 0, 0, 0);
+    cutoff.setDate(cutoff.getDate() - 7);
+    return tasks.filter((t) => {
+      if (t.status !== 'DONE' || !t.completedAt) return true;
+      return new Date(`${t.completedAt}T00:00:00`) >= cutoff;
+    });
+  }, [tasks]);
+
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -167,15 +177,15 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
 
         {loading ? (
           <SkeletonBoard />
-        ) : tasks.length === 0 ? (
+        ) : boardTasks.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
-            title="No assigned tasks"
-            description="Tasks assigned to you will appear here."
+            title="No active tasks"
+            description="Tasks assigned to you or completed within the last 7 days appear here."
           />
         ) : (
           <KanbanBoard
-            tasks={tasks}
+            tasks={boardTasks}
             onStatusChange={handleStatusChange}
             onSelectTask={setSelectedTask}
             canChangeStatus

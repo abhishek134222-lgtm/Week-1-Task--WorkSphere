@@ -1,5 +1,7 @@
 package com.worksphere.controller;
 
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import com.worksphere.dto.TaskHistoryResponse;
 import com.worksphere.dto.TaskRequest;
 import com.worksphere.dto.TaskResponse;
 import com.worksphere.dto.TaskStatusRequest;
@@ -56,6 +59,20 @@ public class TaskController {
             throw new BadRequestException("Query parameter 'size' must be between 1 and 100.");
         }
         return ResponseEntity.ok(taskService.findPageForUser(currentUser, projectId, resolvedPage, resolvedSize));
+    }
+
+    @GetMapping("/history")
+    public TaskHistoryResponse getHistory(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Long projectId,
+            @RequestParam(required = false) Long assigneeId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @AuthenticationPrincipal UserDetails principal) {
+        User currentUser = authService.getUserEntityByEmail(principal.getUsername());
+        return taskService.findHistoryForUser(currentUser, page, size, search, projectId, assigneeId, from, to);
     }
 
     @GetMapping("/{id}")
