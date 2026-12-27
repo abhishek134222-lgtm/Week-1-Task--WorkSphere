@@ -62,6 +62,14 @@ async function request(path, options = {}) {
   return data;
 }
 
+export const healthApi = {
+  check: async (signal) => {
+    const res = await fetch(`${API_BASE_URL}/api/health`, { signal });
+    if (!res.ok) throw new Error('Health check failed');
+    return res.json();
+  },
+};
+
 export const authApi = {
   login: (payload) => request('/api/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   me: () => request('/api/auth/me'),
@@ -79,6 +87,8 @@ export const usersApi = {
   update: (id, payload) => request(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   updateStatus: (id, active) =>
     request(`/api/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ active }) }),
+  remove: (id, currentPassword) =>
+    request(`/api/users/${id}`, { method: 'DELETE', body: JSON.stringify({ currentPassword }) }),
 };
 
 export const teamsApi = {

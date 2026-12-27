@@ -2,20 +2,36 @@ import { useEffect, useState } from 'react';
 import { Calendar, CheckCircle2, ClipboardList, Clock, User } from 'lucide-react';
 import { dashboardApi, tasksApi } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import StatCard from '../../components/ui/StatCard';
 import KanbanBoard from '../../components/KanbanBoard';
 import Modal from '../../components/ui/Modal';
+import {
+  EmptyState,
+  ErrorBanner,
+  RefreshBar,
+  SkeletonBoard,
+  SkeletonCards,
+} from '../../components/ui/StateBlocks';
+import { DueThisWeekList, TaskDistributionCharts } from '../../components/DashboardInsights';
 
 export default function EmployeeDashboard({ tasksOnly = false }) {
   const { user: currentUser } = useAuth();
+  const toast = useToast();
   const [summary, setSummary] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [error, setError] = useState('');
   const [selectedTask, setSelectedTask] = useState(null);
 
-  async function loadData() {
-    setLoading(true);
+  async function loadData({ silent = false } = {}) {
+    if (!silent) {
+      setLoading(true);
+    } else {
+      setRefreshing(true);
+    }
     setError('');
     try {
       const [summaryData, tasksData] = await Promise.all([
@@ -24,10 +40,17 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
       ]);
       setSummary(summaryData);
       setTasks(tasksData);
+      setLastUpdated(new Date());
     } catch (err) {
-      setError(err.message || 'Failed to load your tasks.');
+      const msg = err.message || 'Failed to load your tasks.';
+      if (!silent) {
+        setError(msg);
+      } else {
+        toast.error(msg);
+      }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }
 
@@ -36,14 +59,38 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
   }, [tasksOnly]);
 
   async function handleStatusChange(taskId, nextStatus) {
+    const previousTasks = tasks;
+    const previousSelected = selectedTask;
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, status: nextStatus, completedAt: nextStatus === 'DONE' ? todayIso : null }
+          : t
+      )
+    );
+    if (selectedTask && selectedTask.id === taskId) {
+      setSelectedTask((prev) => (prev ? { ...prev, status: nextStatus } : prev));
+    }
+
     try {
       const updated = await tasksApi.updateStatus(taskId, nextStatus);
+      toast.success('Task status updated.');
       if (selectedTask && selectedTask.id === taskId) {
         setSelectedTask(updated);
       }
-      await loadData();
+      const [summaryData, tasksData] = await Promise.all([
+        tasksOnly ? Promise.resolve(null) : dashboardApi.summary(),
+        tasksApi.list(),
+      ]);
+      if (summaryData) setSummary(summaryData);
+      setTasks(tasksData);
+      setLastUpdated(new Date());
     } catch (err) {
-      setError(err.message || 'Failed to update task status.');
+      setTasks(previousTasks);
+      setSelectedTask(previousSelected);
+      toast.error(err.message || 'Failed to update task status.');
     }
   }
 
@@ -51,43 +98,61 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
 
   return (
     <div className="space-y-7">
-      {!tasksOnly && (
-        <div>
-          <h1 className="text-3xl font-bold text-[#1E293B] tracking-tight">
-            Welcome, {currentUser?.name}
-          </h1>
-          <span className="inline-block mt-2 px-3 py-0.5 rounded-full text-xs font-medium bg-[#EBF0F7] text-[#334155]">
-            Employee
-          </span>
-        </div>
-      )}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        {!tasksOnly ? (
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#1E293B] tracking-tight">
+              Welcome, {currentUser?.name}
+            </h1>
+            <span className="inline-block mt-2 px-3 py-0.5 rounded-full text-xs font-medium bg-[#EBF0F7] text-[#334155]">
+              Employee
+            </span>
+          </div>
+        ) : (
+          <div>
+            <h1 className="text-2xl font-bold text-[#1E293B]">My Tasks</h1>
+            <p className="text-sm text-slate-500 mt-0.5">Track and update your assigned tasks.</p>
+          </div>
+        )}
+        <RefreshBar
+          lastUpdated={lastUpdated}
+          refreshing={refreshing}
+          onRefresh={() => loadData({ silent: true })}
+        />
+      </div>
 
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onRetry={() => loadData()} />}
 
-      {!tasksOnly && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <StatCard
-            label="My Tasks"
-            value={loading ? '—' : summary?.myTasks ?? tasks.length}
-            icon={ClipboardList}
-            tone="slate"
-          />
-          <StatCard
-            label="Due Soon"
-            value={loading ? '—' : summary?.dueSoonTasks ?? 0}
-            icon={Clock}
-            tone="amber"
-          />
-          <StatCard
-            label="Completed"
-            value={loading ? '—' : summary?.completedTasks ?? completedCount}
-            icon={CheckCircle2}
-            tone="green"
-          />
+      {!tasksOnly &&
+        (loading ? (
+          <SkeletonCards count={3} />
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <StatCard
+              label="My Tasks"
+              value={summary?.myTasks ?? tasks.length}
+              icon={ClipboardList}
+              tone="slate"
+            />
+            <StatCard
+              label="Due Soon"
+              value={summary?.dueSoonTasks ?? 0}
+              icon={Clock}
+              tone="amber"
+            />
+            <StatCard
+              label="Completed"
+              value={summary?.completedTasks ?? completedCount}
+              icon={CheckCircle2}
+              tone="green"
+            />
+          </div>
+        ))}
+
+      {!tasksOnly && !loading && (
+        <div className="space-y-5">
+          <TaskDistributionCharts tasks={tasks} />
+          <DueThisWeekList tasks={tasks} onSelectTask={setSelectedTask} />
         </div>
       )}
 
@@ -101,9 +166,13 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
         </div>
 
         {loading ? (
-          <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-400">
-            Loading your tasks...
-          </div>
+          <SkeletonBoard />
+        ) : tasks.length === 0 ? (
+          <EmptyState
+            icon={ClipboardList}
+            title="No assigned tasks"
+            description="Tasks assigned to you will appear here."
+          />
         ) : (
           <KanbanBoard
             tasks={tasks}
@@ -139,7 +208,7 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
               <div>
                 <p className="text-xs text-slate-400 mb-1">Due Date</p>
                 <p className="font-medium text-[#1E293B] inline-flex items-center gap-1.5">
@@ -148,11 +217,14 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
                 </p>
               </div>
               <div>
-                <p className="text-xs text-slate-400 mb-1">Status</p>
+                <label htmlFor="emp-task-status" className="block text-xs text-slate-400 mb-1">
+                  Status
+                </label>
                 <select
+                  id="emp-task-status"
                   value={selectedTask.status}
                   onChange={(e) => handleStatusChange(selectedTask.id, e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm bg-white focus:border-[#26344B] focus:outline-none"
+                  className="w-full min-h-[44px] rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm bg-white focus:border-[#26344B] focus:outline-none"
                 >
                   <option value="TODO">To Do</option>
                   <option value="IN_PROGRESS">In Progress</option>
@@ -166,4 +238,3 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
     </div>
   );
 }
-

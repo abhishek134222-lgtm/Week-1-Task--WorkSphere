@@ -10,6 +10,7 @@ public interface TeamMemberRepository extends JpaRepository<TeamMember, TeamMemb
     List<TeamMember> findByUser_Id(Long userId);
     void deleteByTeam_Id(Long teamId);
     void deleteByTeam_IdAndUser_Id(Long teamId, Long userId);
+    void deleteByUser_Id(Long userId);
     long countByTeam_Id(Long teamId);
 }
 

@@ -1,6 +1,8 @@
 package com.worksphere.service;
 
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -8,27 +10,47 @@ import com.worksphere.dto.CreateUserRequest;
 import com.worksphere.dto.UpdateUserRequest;
 import com.worksphere.dto.UserResponse;
 import com.worksphere.exception.BadRequestException;
+import com.worksphere.exception.ConflictException;
 import com.worksphere.exception.ResourceNotFoundException;
+import com.worksphere.exception.TooManyRequestsException;
 import com.worksphere.model.Role;
 import com.worksphere.model.RoleName;
 import com.worksphere.model.User;
 import com.worksphere.repository.RoleRepository;
+import com.worksphere.repository.TaskRepository;
+import com.worksphere.repository.TeamMemberRepository;
+import com.worksphere.repository.TeamRepository;
 import com.worksphere.repository.UserRepository;
+import com.worksphere.security.LoginRateLimiter;
 
 @Service
 public class UserService {
 
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final TeamRepository teamRepository;
+    private final TeamMemberRepository teamMemberRepository;
+    private final TaskRepository taskRepository;
     private final PasswordEncoder passwordEncoder;
+    private final LoginRateLimiter loginRateLimiter;
 
     public UserService(
             UserRepository userRepository,
             RoleRepository roleRepository,
-            PasswordEncoder passwordEncoder) {
+            TeamRepository teamRepository,
+            TeamMemberRepository teamMemberRepository,
+            TaskRepository taskRepository,
+            PasswordEncoder passwordEncoder,
+            LoginRateLimiter loginRateLimiter) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
+        this.teamRepository = teamRepository;
+        this.teamMemberRepository = teamMemberRepository;
+        this.taskRepository = taskRepository;
         this.passwordEncoder = passwordEncoder;
+        this.loginRateLimiter = loginRateLimiter;
     }
 
     public List<UserResponse> findAll() {
@@ -105,6 +127,44 @@ public class UserService {
         }
         user.setActive(active);
         return AuthService.toUserResponse(userRepository.save(user));
+    }
+
+    @Transactional
+    public void delete(Long id, String currentPassword, String currentUserEmail, String clientIp) {
+        User admin = userRepository.findByEmailIgnoreCase(currentUserEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("Current user not found."));
+
+        String rateKey = "delete-user:" + admin.getEmail().toLowerCase();
+        if (loginRateLimiter.isBlocked(rateKey, clientIp)) {
+            throw new TooManyRequestsException(
+                    "Too many failed password attempts. Please try again in 15 minutes.");
+        }
+        if (currentPassword == null || !passwordEncoder.matches(currentPassword, admin.getPasswordHash())) {
+            loginRateLimiter.recordFailure(rateKey, clientIp);
+            throw new BadRequestException("Current password is incorrect.");
+        }
+        loginRateLimiter.reset(rateKey, clientIp);
+
+        User target = getEntityById(id);
+        if (target.getId().equals(admin.getId())) {
+            throw new BadRequestException("You cannot delete your own account.");
+        }
+        if (target.getRole().getName() == RoleName.ADMIN
+                && target.isActive()
+                && userRepository.countByRole_NameAndActiveTrue(RoleName.ADMIN) <= 1) {
+            throw new BadRequestException("Cannot delete the last active administrator.");
+        }
+        if (teamRepository.existsByManager_Id(id)) {
+            throw new ConflictException("Cannot delete user because they manage one or more teams.");
+        }
+        if (taskRepository.existsByAssignedTo_Id(id)) {
+            throw new ConflictException("Cannot delete user because they have assigned tasks.");
+        }
+
+        teamMemberRepository.deleteByUser_Id(id);
+        userRepository.delete(target);
+        log.info("Admin {} (id={}) deleted user {} (id={})",
+                admin.getEmail(), admin.getId(), target.getEmail(), target.getId());
     }
 
     public User getEntityById(Long id) {

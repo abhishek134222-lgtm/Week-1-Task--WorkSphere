@@ -1,13 +1,18 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 
 export default function ProfileView() {
   const { user, updateProfile, logout } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const [name, setName] = useState(user?.name || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -25,8 +30,8 @@ export default function ProfileView() {
         setError('Current password is required to change your password.');
         return;
       }
-      if (newPassword.length < 6) {
-        setError('New password must be at least 6 characters.');
+      if (newPassword.length < 8) {
+        setError('New password must be at least 8 characters.');
         return;
       }
     }
@@ -49,6 +54,7 @@ export default function ProfileView() {
         });
         return;
       }
+      toast.success('Profile updated.');
       setMessage('Profile updated successfully.');
     } catch (err) {
       setError(err.message || 'Failed to update profile.');
@@ -78,68 +84,99 @@ export default function ProfileView() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-[#1E293B] mb-1">Full Name</label>
+            <label htmlFor="profile-name" className="block text-sm font-medium text-[#1E293B] mb-1">
+              Full Name
+            </label>
             <input
+              id="profile-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
+              className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-[#1E293B] mb-1">Email</label>
+            <label htmlFor="profile-email" className="block text-sm font-medium text-[#1E293B] mb-1">
+              Email
+            </label>
             <input
+              id="profile-email"
               type="email"
               value={user?.email || ''}
               disabled
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500"
+              className="w-full min-h-[44px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-[#1E293B] mb-1">Role</label>
+            <label htmlFor="profile-role" className="block text-sm font-medium text-[#1E293B] mb-1">
+              Role
+            </label>
             <input
+              id="profile-role"
               type="text"
               value={user?.role || ''}
               disabled
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500"
+              className="w-full min-h-[44px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-[#1E293B] mb-1">
+            <label htmlFor="profile-current-password" className="block text-sm font-medium text-[#1E293B] mb-1">
               Current Password {newPassword ? '(required)' : '(required to change password)'}
             </label>
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Enter current password"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                id="profile-current-password"
+                type={showCurrent ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter current password"
+                className="w-full min-h-[44px] rounded-lg border border-slate-200 pl-3 pr-11 py-2 text-sm focus:border-[#26344B] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrent((prev) => !prev)}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center absolute right-0 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
+              >
+                {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-[#1E293B] mb-1">
+            <label htmlFor="profile-new-password" className="block text-sm font-medium text-[#1E293B] mb-1">
               New Password (optional)
             </label>
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Leave blank to keep current password"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                id="profile-new-password"
+                type={showNew ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Minimum 8 characters (leave blank to keep current)"
+                className="w-full min-h-[44px] rounded-lg border border-slate-200 pl-3 pr-11 py-2 text-sm focus:border-[#26344B] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNew((prev) => !prev)}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center absolute right-0 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label={showNew ? 'Hide new password' : 'Show new password'}
+              >
+                {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <div className="pt-2">
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-[#26344B] hover:bg-[#1E293B] disabled:opacity-60 px-5 py-2.5 text-sm font-medium text-white cursor-pointer"
+              className="min-h-[44px] rounded-lg bg-[#26344B] hover:bg-[#1E293B] disabled:opacity-60 px-5 py-2.5 text-sm font-medium text-white cursor-pointer"
             >
               {saving ? 'Saving...' : 'Save Profile'}
             </button>
