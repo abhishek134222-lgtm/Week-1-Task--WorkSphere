@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -15,10 +16,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import com.worksphere.dto.CreateUserRequest;
+import com.worksphere.dto.DeleteUserRequest;
 import com.worksphere.dto.UpdateUserRequest;
 import com.worksphere.dto.UserResponse;
 import com.worksphere.dto.UserStatusRequest;
 import com.worksphere.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 @RestController
@@ -72,6 +75,17 @@ public class UserController {
             @Valid @RequestBody UserStatusRequest request,
             @AuthenticationPrincipal UserDetails principal) {
         return userService.updateStatus(id, request.active(), principal.getUsername());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('ADMIN')")
+    public void delete(
+            @PathVariable Long id,
+            @Valid @RequestBody DeleteUserRequest request,
+            @AuthenticationPrincipal UserDetails principal,
+            HttpServletRequest httpRequest) {
+        userService.delete(id, request.currentPassword(), principal.getUsername(), httpRequest.getRemoteAddr());
     }
 }
 

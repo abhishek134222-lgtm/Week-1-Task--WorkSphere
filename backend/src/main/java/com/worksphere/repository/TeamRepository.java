@@ -10,5 +10,6 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     List<Team> findAllByOrderByIdAsc();
     Optional<Team> findByNameIgnoreCase(String name);
     boolean existsByNameIgnoreCase(String name);
+    boolean existsByManager_Id(Long managerId);
 }
 

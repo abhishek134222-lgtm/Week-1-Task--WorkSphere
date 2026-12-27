@@ -31,6 +31,12 @@ export default function AdminDashboard({ usersOnly = false }) {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [confirmEmail, setConfirmEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
   async function loadData() {
     setLoading(true);
     setError('');
@@ -79,8 +85,12 @@ export default function AdminDashboard({ usersOnly = false }) {
       setFormError('Name and email are required.');
       return;
     }
-    if (!editingUser && form.password.length < 6) {
-      setFormError('Password must be at least 6 characters.');
+    if (!editingUser && form.password.length < 8) {
+      setFormError('Password must be at least 8 characters.');
+      return;
+    }
+    if (editingUser && form.password.trim() && form.password.trim().length < 8) {
+      setFormError('Password must be at least 8 characters.');
       return;
     }
 
@@ -121,6 +131,38 @@ export default function AdminDashboard({ usersOnly = false }) {
       await loadData();
     } catch (err) {
       setError(err.message || 'Failed to update user status.');
+    }
+  }
+
+  function openDeleteModal(u) {
+    setDeleteTarget(u);
+    setConfirmEmail('');
+    setAdminPassword('');
+    setDeleteError('');
+  }
+
+  async function handleDeleteUser(e) {
+    e.preventDefault();
+    if (!deleteTarget) return;
+    setDeleteError('');
+    if (confirmEmail.trim().toLowerCase() !== deleteTarget.email.toLowerCase()) {
+      setDeleteError('Please type the user email exactly to confirm deletion.');
+      return;
+    }
+    if (!adminPassword) {
+      setDeleteError('Please enter your current password.');
+      return;
+    }
+
+    setDeleting(true);
+    try {
+      await usersApi.remove(deleteTarget.id, adminPassword);
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete user.');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -246,6 +288,15 @@ export default function AdminDashboard({ usersOnly = false }) {
                           >
                             {u.active ? 'Deactivate' : 'Activate'}
                           </button>
+                          {u.id !== currentUser?.id && (
+                            <button
+                              type="button"
+                              onClick={() => openDeleteModal(u)}
+                              className="text-xs font-medium text-red-600 hover:text-red-700 cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -300,7 +351,7 @@ export default function AdminDashboard({ usersOnly = false }) {
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
-              placeholder={editingUser ? 'Leave blank to keep current password' : 'Minimum 6 characters'}
+              placeholder={editingUser ? 'Leave blank to keep current password' : 'Minimum 8 characters'}
             />
           </div>
 
@@ -348,6 +399,74 @@ export default function AdminDashboard({ usersOnly = false }) {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(deleteTarget)}
+        title="Delete User"
+        onClose={() => setDeleteTarget(null)}
+      >
+        {deleteTarget && (
+          <form onSubmit={handleDeleteUser} className="space-y-4">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 space-y-1">
+              <p className="font-semibold">Recommendation: Deactivate instead of deleting</p>
+              <p>
+                Deactivating preserves audit history. Only delete accounts that have never managed
+                a team or been assigned tasks.
+              </p>
+            </div>
+
+            {deleteError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {deleteError}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-sm font-medium text-[#1E293B] mb-1">
+                Type <span className="font-semibold">{deleteTarget.email}</span> to confirm
+              </label>
+              <input
+                type="email"
+                value={confirmEmail}
+                onChange={(e) => setConfirmEmail(e.target.value)}
+                placeholder={deleteTarget.email}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-[#1E293B] mb-1">
+                Your Admin Password
+              </label>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="Enter your current password"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={deleting}
+                className="rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 px-4 py-2 text-sm font-medium text-white cursor-pointer"
+              >
+                {deleting ? 'Deleting...' : 'Delete User'}
+              </button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

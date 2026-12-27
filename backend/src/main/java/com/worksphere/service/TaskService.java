@@ -103,7 +103,7 @@ public class TaskService {
         Task task = new Task();
         task.setTitle(request.title().trim());
         task.setDescription(request.description() == null ? null : request.description().trim());
-        task.setStatus(request.status() == null ? TaskStatus.TODO : request.status());
+        task.setStatus(TaskStatus.TODO);
         task.setPriority(request.priority() == null ? TaskPriority.MEDIUM : request.priority());
         task.setDueDate(request.dueDate());
         task.setProject(project);
@@ -138,7 +138,10 @@ public class TaskService {
 
         task.setTitle(request.title().trim());
         task.setDescription(request.description() == null ? null : request.description().trim());
-        if (request.status() != null) {
+        if (request.status() != null && request.status() != task.getStatus()) {
+            if (task.getAssignedTo() == null || !task.getAssignedTo().getId().equals(currentUser.getId())) {
+                throw new AccessDeniedException("Only the assigned user can change a task's status.");
+            }
             task.setStatus(request.status());
         }
         if (request.priority() != null) {
@@ -166,13 +169,8 @@ public class TaskService {
     @Transactional
     public TaskResponse updateStatus(Long id, TaskStatus status, User currentUser) {
         Task task = getEntityById(id);
-        RoleName role = currentUser.getRole().getName();
-        if (role == RoleName.EMPLOYEE) {
-            if (task.getAssignedTo() == null || !task.getAssignedTo().getId().equals(currentUser.getId())) {
-                throw new AccessDeniedException("You can only update tasks assigned to you.");
-            }
-        } else if (role == RoleName.MANAGER) {
-            verifyProjectManageAccess(task.getProject(), currentUser);
+        if (task.getAssignedTo() == null || !task.getAssignedTo().getId().equals(currentUser.getId())) {
+            throw new AccessDeniedException("Only the assigned user can change a task's status.");
         }
 
         task.setStatus(status);

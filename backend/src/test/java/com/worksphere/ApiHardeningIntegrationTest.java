@@ -398,6 +398,161 @@ class ApiHardeningIntegrationTest {
                 .andExpect(jsonPath("$.token").isNotEmpty());
     }
 
+    @Test
+    void onlyAssignedUserCanChangeTaskStatusAndNewTasksStartTodo() throws Exception {
+        // New task starts as TODO even if DONE is passed
+        String createdJson = mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Ownership Task\",\"status\":\"DONE\",\"projectId\":"
+                                + project1.getId() + ",\"assignedToId\":" + activeEmployee.getId() + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("TODO"))
+                .andReturn().getResponse().getContentAsString();
+
+        long createdId = Long.parseLong(createdJson.replaceAll(".*\"id\":(\\d+).*", "$1"));
+
+        // Admin (non-assignee) cannot change status via PATCH or PUT
+        mockMvc.perform(patch("/api/tasks/" + createdId + "/status")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"IN_PROGRESS\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/tasks/" + createdId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Ownership Task\",\"status\":\"DONE\",\"projectId\":"
+                                + project1.getId() + ",\"assignedToId\":" + activeEmployee.getId() + "}"))
+                .andExpect(status().isForbidden());
+
+        // Assigned employee CAN change status
+        mockMvc.perform(patch("/api/tasks/" + createdId + "/status")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"IN_PROGRESS\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        // Admin can reassign while keeping status
+        mockMvc.perform(put("/api/tasks/" + createdId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Reassigned Task\",\"projectId\":"
+                                + project1.getId() + ",\"assignedToId\":" + manager.getId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.assignedToId").value(manager.getId()));
+
+        // Unassigned task cannot change status even by admin
+        String unassignedJson = mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Unassigned Task\",\"projectId\":" + project1.getId() + "}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long unassignedId = Long.parseLong(unassignedJson.replaceAll(".*\"id\":(\\d+).*", "$1"));
+
+        mockMvc.perform(patch("/api/tasks/" + unassignedId + "/status")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"DONE\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void safeUserDeletionEnforcesPasswordRateLimitConflictsAndTokenInvalidation() throws Exception {
+        // Non-admin gets 403
+        mockMvc.perform(delete("/api/users/" + outsideEmployee.getId())
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isForbidden());
+
+        // Cannot delete self or last active admin
+        mockMvc.perform(delete("/api/users/" + admin.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isBadRequest());
+
+        // User managing a team returns 409
+        mockMvc.perform(delete("/api/users/" + manager.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isConflict());
+
+        // User with assigned tasks returns 409
+        mockMvc.perform(delete("/api/users/" + activeEmployee.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isConflict());
+
+        // Deleting clean user with team membership succeeds and invalidates their token
+        teamMemberRepository.save(new TeamMember(team, outsideEmployee));
+        String outsideToken = jwtService.generateToken(outsideEmployee);
+
+        mockMvc.perform(delete("/api/users/" + outsideEmployee.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/tasks")
+                        .header("Authorization", "Bearer " + outsideToken))
+                .andExpect(status().isUnauthorized());
+
+        // Rate-limit failed password attempts on delete (5 failures -> 429)
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(delete("/api/users/" + inactiveEmployee.getId())
+                            .header("Authorization", "Bearer " + adminToken)
+                            .with(req -> {
+                                req.setRemoteAddr("10.0.0.99");
+                                return req;
+                            })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"currentPassword\":\"WrongPassword!\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(delete("/api/users/" + inactiveEmployee.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .with(req -> {
+                            req.setRemoteAddr("10.0.0.99");
+                            return req;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void newAndChangedPasswordsRequire8CharsWhileLegacyPasswordsCanStillLogin() throws Exception {
+        Role employeeRole = roleRepository.findByName(RoleName.EMPLOYEE).orElseThrow();
+        createUser("Legacy Short", "legacy@test.local", "Short1", employeeRole, true);
+
+        // Existing <8 char password still logs in
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"legacy@test.local\",\"password\":\"Short1\"}"))
+                .andExpect(status().isOk());
+
+        // Create user rejects 7-char password
+        mockMvc.perform(post("/api/users")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"New U\",\"email\":\"newu@test.local\",\"password\":\"1234567\",\"role\":\"EMPLOYEE\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Profile change rejects 7-char password
+        mockMvc.perform(put("/api/auth/profile")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Active Emp\",\"currentPassword\":\"SecretPass1!\",\"newPassword\":\"1234567\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
     private User createUser(String name, String email, String rawPassword, Role role, boolean active) {
         User u = new User();
         u.setName(name);

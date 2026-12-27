@@ -79,6 +79,8 @@ export const usersApi = {
   update: (id, payload) => request(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   updateStatus: (id, active) =>
     request(`/api/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ active }) }),
+  remove: (id, currentPassword) =>
+    request(`/api/users/${id}`, { method: 'DELETE', body: JSON.stringify({ currentPassword }) }),
 };
 
 export const teamsApi = {

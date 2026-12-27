@@ -107,7 +107,7 @@ export default function ManagerDashboard({ tasksOnly = false }) {
       const payload = {
         title: form.title.trim(),
         description: form.description.trim() || null,
-        status: form.status,
+        status: editingTask ? form.status : 'TODO',
         priority: form.priority,
         dueDate: form.dueDate || null,
         projectId: Number(form.projectId),
@@ -326,15 +326,32 @@ export default function ManagerDashboard({ tasksOnly = false }) {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium text-[#1E293B] mb-1">Status</label>
-              <select
-                value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
-              >
-                <option value="TODO">To Do</option>
-                <option value="IN_PROGRESS">In Progress</option>
-                <option value="DONE">Done</option>
-              </select>
+              {(() => {
+                const canEditStatus = Boolean(
+                  editingTask && editingTask.assignedToId && editingTask.assignedToId === currentUser?.id
+                );
+                return (
+                  <>
+                    <select
+                      value={editingTask ? form.status : 'TODO'}
+                      disabled={!canEditStatus}
+                      onChange={(e) => setForm({ ...form, status: e.target.value })}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none disabled:bg-slate-50 disabled:text-slate-400"
+                    >
+                      <option value="TODO">To Do</option>
+                      <option value="IN_PROGRESS">In Progress</option>
+                      <option value="DONE">Done</option>
+                    </select>
+                    {!canEditStatus && (
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        {editingTask
+                          ? 'Only the assigned user can change task status.'
+                          : 'New tasks start as To Do.'}
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             <div>

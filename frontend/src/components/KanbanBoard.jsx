@@ -1,4 +1,5 @@
 import { Calendar, CheckCircle2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 const COLUMNS = [
   {
@@ -36,9 +37,15 @@ export default function KanbanBoard({
   onSelectTask,
   canChangeStatus = true,
 }) {
-  function handleDragStart(e, taskId) {
-    if (!canChangeStatus) return;
-    e.dataTransfer.setData('text/plain', String(taskId));
+  const { user: currentUser } = useAuth();
+
+  function canUserMoveTask(task) {
+    return Boolean(canChangeStatus && task.assignedToId && currentUser?.id === task.assignedToId);
+  }
+
+  function handleDragStart(e, task) {
+    if (!canUserMoveTask(task)) return;
+    e.dataTransfer.setData('text/plain', String(task.id));
   }
 
   function handleDrop(e, targetStatus) {
@@ -47,7 +54,7 @@ export default function KanbanBoard({
     const taskId = Number(e.dataTransfer.getData('text/plain'));
     if (!taskId) return;
     const task = tasks.find((t) => t.id === taskId);
-    if (task && task.status !== targetStatus) {
+    if (task && canUserMoveTask(task) && task.status !== targetStatus) {
       onStatusChange(taskId, targetStatus);
     }
   }
@@ -80,11 +87,13 @@ export default function KanbanBoard({
                 No tasks in {col.label}
               </div>
             ) : (
-              colTasks.map((task) => (
+              colTasks.map((task) => {
+                const isAssignee = canUserMoveTask(task);
+                return (
                 <div
                   key={task.id}
-                  draggable={canChangeStatus}
-                  onDragStart={(e) => handleDragStart(e, task.id)}
+                  draggable={isAssignee}
+                  onDragStart={(e) => handleDragStart(e, task)}
                   onClick={() => onSelectTask && onSelectTask(task)}
                   className="bg-white rounded-lg border border-slate-200/90 p-4 shadow-2xs hover:border-slate-300 transition-colors cursor-pointer"
                 >
@@ -112,26 +121,44 @@ export default function KanbanBoard({
 
                   {canChangeStatus && (
                     <div
-                      className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2"
+                      className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wide">
-                        {task.priority}
-                      </span>
-                      <select
-                        aria-label={`Change status for ${task.title}`}
-                        value={task.status}
-                        onChange={(e) => onStatusChange(task.id, e.target.value)}
-                        className="text-xs rounded-md border border-slate-200 bg-[#F8FAFC] px-2 py-1 text-[#1E293B] focus:outline-none focus:border-[#26344B] cursor-pointer"
-                      >
-                        <option value="TODO">To Do</option>
-                        <option value="IN_PROGRESS">In Progress</option>
-                        <option value="DONE">Done</option>
-                      </select>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wide">
+                          {task.priority}
+                        </span>
+                        <select
+                          aria-label={`Change status for ${task.title}`}
+                          value={task.status}
+                          disabled={!isAssignee}
+                          title={
+                            isAssignee
+                              ? 'Update task status'
+                              : task.assignedToId
+                                ? 'Only the assigned user can change status'
+                                : 'Unassigned tasks cannot change status'
+                          }
+                          onChange={(e) => onStatusChange(task.id, e.target.value)}
+                          className="text-xs rounded-md border border-slate-200 bg-[#F8FAFC] px-2 py-1 text-[#1E293B] focus:outline-none focus:border-[#26344B] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <option value="TODO">To Do</option>
+                          <option value="IN_PROGRESS">In Progress</option>
+                          <option value="DONE">Done</option>
+                        </select>
+                      </div>
+                      {!isAssignee && (
+                        <p className="text-[11px] text-slate-400">
+                          {task.assignedToId
+                            ? `Only ${task.assignedToName} can change status.`
+                            : 'Assign this task to change its status.'}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         );

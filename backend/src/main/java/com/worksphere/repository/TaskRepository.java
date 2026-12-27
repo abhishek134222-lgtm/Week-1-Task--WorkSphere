@@ -27,6 +27,7 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
 
     long countByProject_Id(Long projectId);
     long countByProject_IdAndStatus(Long projectId, TaskStatus status);
+    boolean existsByAssignedTo_Id(Long userId);
 
     @Query("""
             SELECT t.project.id AS projectId,
