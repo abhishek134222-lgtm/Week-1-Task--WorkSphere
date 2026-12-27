@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import {
   BarChart3,
   CheckSquare,
@@ -53,6 +54,37 @@ const EMPLOYEE_NAV = [
   { to: '/employee/profile', label: 'Profile', icon: User },
 ];
 
+function DocumentTitleUpdater() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const titles = {
+      '/login': 'Sign In · WorkSphere',
+      '/admin': 'Admin Dashboard · WorkSphere',
+      '/admin/users': 'Users · WorkSphere',
+      '/admin/teams': 'Teams · WorkSphere',
+      '/admin/projects': 'Projects · WorkSphere',
+      '/admin/reports': 'Reports · WorkSphere',
+      '/admin/profile': 'Profile · WorkSphere',
+      '/manager': 'Manager Dashboard · WorkSphere',
+      '/manager/projects': 'Projects · WorkSphere',
+      '/manager/team': 'Team · WorkSphere',
+      '/manager/tasks': 'Tasks · WorkSphere',
+      '/manager/history': 'History · WorkSphere',
+      '/manager/reports': 'Reports · WorkSphere',
+      '/manager/profile': 'Profile · WorkSphere',
+      '/employee': 'Dashboard · WorkSphere',
+      '/employee/tasks': 'My Tasks · WorkSphere',
+      '/employee/history': 'History · WorkSphere',
+      '/employee/projects': 'Projects · WorkSphere',
+      '/employee/profile': 'Profile · WorkSphere',
+    };
+    document.title = titles[pathname] || 'WorkSphere';
+  }, [pathname]);
+
+  return null;
+}
+
 function RootRedirect() {
   const { user, loading } = useAuth();
   if (loading) return null;
@@ -67,6 +99,7 @@ export default function App() {
         <StartupSplash>
           <AuthProvider>
             <BrowserRouter>
+              <DocumentTitleUpdater />
               <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<RootRedirect />} />

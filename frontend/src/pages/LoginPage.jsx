@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext';
+import Logo from '../components/Logo';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -41,27 +42,32 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-white">
-      {/* Left branding panel */}
-      <div className="lg:w-[42%] bg-[#26344B] text-white px-8 py-12 lg:px-14 flex flex-col justify-center">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8FAFC] lg:bg-white">
+      {/* Desktop brand panel */}
+      <div className="hidden lg:flex lg:w-[42%] bg-[#26344B] text-white px-14 py-12 flex-col justify-center">
         <div className="max-w-sm">
-          <div className="h-12 w-12 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-lg font-semibold mb-7">
-            W
-          </div>
-          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight mb-4">WorkSphere</h1>
+          <Logo size={48} inverted className="mb-7" />
+          <h1 className="text-5xl font-bold tracking-tight mb-4">WorkSphere</h1>
           <p className="text-slate-300 text-base leading-relaxed">
             Manage projects, teams and tasks in one place.
           </p>
         </div>
       </div>
 
-      {/* Right login form panel */}
-      <div className="flex-1 flex items-center justify-center px-6 py-12 sm:px-12 bg-white">
-        <div className="w-full max-w-md">
+      {/* Centred card on mobile/tablet, clean form panel on desktop */}
+      <div className="flex-1 flex items-center justify-center px-4 py-10 sm:px-12">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 lg:border-0 lg:shadow-none lg:p-0">
+          <div className="flex items-center gap-3 mb-6 lg:hidden">
+            <Logo size={36} />
+            <span className="text-lg font-bold text-[#1E293B] tracking-tight">WorkSphere</span>
+          </div>
+
           <p className="text-xs font-semibold uppercase tracking-widest text-slate-500 mb-2">
             Workspace Access
           </p>
-          <h2 className="text-3xl font-bold text-[#1E293B] tracking-tight mb-1.5">Sign in</h2>
+          <h2 className="text-2xl sm:text-3xl font-bold text-[#1E293B] tracking-tight mb-1.5">
+            Sign in
+          </h2>
           <p className="text-sm text-slate-500 mb-7">
             Enter your credentials to access WorkSphere.
           </p>
@@ -98,7 +104,7 @@ export default function LoginPage() {
                   placeholder="you@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] pl-10 pr-4 py-2.5 text-sm text-[#1E293B] placeholder:text-slate-400 focus:border-[#26344B] focus:bg-white focus:outline-none transition-colors"
+                  className="w-full min-h-[44px] rounded-lg border border-slate-200 bg-[#F8FAFC] pl-10 pr-4 py-2.5 text-sm text-[#1E293B] placeholder:text-slate-400 focus:border-[#26344B] focus:bg-white focus:outline-none transition-colors"
                 />
               </div>
             </div>
@@ -116,12 +122,12 @@ export default function LoginPage() {
                   placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] pl-10 pr-10 py-2.5 text-sm text-[#1E293B] placeholder:text-slate-400 focus:border-[#26344B] focus:bg-white focus:outline-none transition-colors"
+                  className="w-full min-h-[44px] rounded-lg border border-slate-200 bg-[#F8FAFC] pl-10 pr-11 py-2.5 text-sm text-[#1E293B] placeholder:text-slate-400 focus:border-[#26344B] focus:bg-white focus:outline-none transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center absolute right-0 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -132,7 +138,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-[#26344B] hover:bg-[#1E293B] disabled:opacity-60 text-white font-medium text-sm py-2.5 px-4 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] rounded-lg bg-[#26344B] hover:bg-[#1E293B] disabled:opacity-60 text-white font-medium text-sm py-2.5 px-4 flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <span>{submitting ? 'Signing in...' : 'Login'}</span>
               {!submitting && <ArrowRight className="h-4 w-4" />}
@@ -143,4 +149,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
