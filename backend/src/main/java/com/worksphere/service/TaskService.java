@@ -15,6 +15,7 @@ import com.worksphere.dto.TaskHistoryResponse;
 import com.worksphere.dto.TaskRequest;
 import com.worksphere.dto.TaskResponse;
 import com.worksphere.exception.BadRequestException;
+import com.worksphere.exception.ConflictException;
 import com.worksphere.exception.ResourceNotFoundException;
 import com.worksphere.model.Project;
 import com.worksphere.model.RoleName;
@@ -223,10 +224,16 @@ public class TaskService {
             if (task.getAssignedTo() == null || !task.getAssignedTo().getId().equals(currentUser.getId())) {
                 throw new AccessDeniedException("Only the assigned user can change a task's status.");
             }
+            if (!isUserInProjectTeam(task.getProject(), currentUser)) {
+                throw new AccessDeniedException("You must be a member or manager of the project's team to change task status.");
+            }
             task.setStatus(request.status());
         }
         if (request.priority() != null) {
             task.setPriority(request.priority());
+        }
+        if (task.getStatus() == TaskStatus.DONE && !Objects.equals(request.dueDate(), task.getDueDate())) {
+            throw new BadRequestException("Completed tasks cannot change due date. Reopen it first.");
         }
         task.setDueDate(request.dueDate());
         Long currentAssigneeId = task.getAssignedTo() != null ? task.getAssignedTo().getId() : null;
@@ -256,6 +263,9 @@ public class TaskService {
         if (task.getAssignedTo() == null || !task.getAssignedTo().getId().equals(currentUser.getId())) {
             throw new AccessDeniedException("Only the assigned user can change a task's status.");
         }
+        if (!isUserInProjectTeam(task.getProject(), currentUser)) {
+            throw new AccessDeniedException("You must be a member or manager of the project's team to change task status.");
+        }
 
         task.setStatus(status);
         return toTaskResponse(taskRepository.save(task));
@@ -268,6 +278,9 @@ public class TaskService {
             throw new AccessDeniedException("Employees cannot delete tasks.");
         }
         verifyProjectManageAccess(task.getProject(), currentUser);
+        if (task.getStatus() == TaskStatus.DONE) {
+            throw new ConflictException("Completed tasks cannot be deleted.");
+        }
         kudosRepository.deleteByTask_Id(id);
         taskRepository.delete(task);
     }
@@ -325,11 +338,14 @@ public class TaskService {
         }
     }
 
-    private void verifyAssigneeInProjectTeam(Project project, User assignee) {
+    private boolean isUserInProjectTeam(Project project, User user) {
         Long teamId = project.getTeam().getId();
-        boolean isManager = project.getTeam().getManager().getId().equals(assignee.getId());
-        boolean isMember = teamMemberRepository.existsById(new TeamMemberId(teamId, assignee.getId()));
-        if (!isManager && !isMember) {
+        return project.getTeam().getManager().getId().equals(user.getId())
+                || teamMemberRepository.existsById(new TeamMemberId(teamId, user.getId()));
+    }
+
+    private void verifyAssigneeInProjectTeam(Project project, User assignee) {
+        if (!isUserInProjectTeam(project, assignee)) {
             throw new BadRequestException("Assignee must be a member or manager of the project's team.");
         }
     }

@@ -33,6 +33,9 @@ export default function ProjectsView() {
 
   const [projects, setProjects] = useState([]);
   const [teams, setTeams] = useState([]);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
+  const [deletingProject, setDeletingProject] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -189,18 +192,32 @@ export default function ProjectsView() {
     }
   }
 
-  async function handleDelete(projectId) {
-    if (!window.confirm('Delete this project and all of its tasks? This cannot be undone.')) return;
+  async function executeDelete(projectId) {
+    setDeletingProject(true);
     try {
       await projectsApi.remove(projectId);
       toast.success('Project deleted.');
       if (detailProject?.id === projectId) {
         setDetailProject(null);
       }
+      setDeleteTarget(null);
+      setDeleteConfirmName('');
       await loadData({ silent: true });
     } catch (err) {
       toast.error(err.message || 'Failed to delete project.');
+    } finally {
+      setDeletingProject(false);
     }
+  }
+
+  function handleDelete(project) {
+    if ((project.completedTasks || 0) > 0) {
+      setDeleteTarget(project);
+      setDeleteConfirmName('');
+      return;
+    }
+    if (!window.confirm('Delete this project and all of its tasks? This cannot be undone.')) return;
+    executeDelete(project.id);
   }
 
   return (
@@ -376,7 +393,7 @@ export default function ProjectsView() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDelete(p.id)}
+                            onClick={() => handleDelete(p)}
                             className="min-h-[44px] min-w-[44px] flex items-center justify-center text-red-600 hover:text-red-700 cursor-pointer"
                             aria-label={`Delete ${p.name}`}
                           >
@@ -656,6 +673,65 @@ export default function ProjectsView() {
               </>
             )}
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(deleteTarget)}
+        title="Delete Project with Completed Tasks"
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteConfirmName('');
+        }}
+      >
+        {deleteTarget && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (deleteConfirmName.trim() !== deleteTarget.name) return;
+              executeDelete(deleteTarget.id);
+            }}
+            className="space-y-4"
+          >
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
+              Warning: <strong>{deleteTarget.name}</strong> has{' '}
+              {deleteTarget.completedTasks} completed task
+              {deleteTarget.completedTasks === 1 ? '' : 's'}. Deleting this project will
+              permanently delete all tasks and their history will be lost.
+            </div>
+            <div>
+              <label htmlFor="delete-project-confirm" className="block text-sm font-medium text-[#1E293B] mb-1">
+                Type <span className="font-semibold">{deleteTarget.name}</span> to confirm
+              </label>
+              <input
+                id="delete-project-confirm"
+                type="text"
+                value={deleteConfirmName}
+                onChange={(e) => setDeleteConfirmName(e.target.value)}
+                placeholder={deleteTarget.name}
+                className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-red-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteConfirmName('');
+                }}
+                className="min-h-[44px] rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={deletingProject || deleteConfirmName.trim() !== deleteTarget.name}
+                className="min-h-[44px] rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white px-4 py-2 text-sm font-medium cursor-pointer"
+              >
+                {deletingProject ? 'Deleting...' : 'Delete Project'}
+              </button>
+            </div>
+          </form>
         )}
       </Modal>
     </div>

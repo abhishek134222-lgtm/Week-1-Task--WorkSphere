@@ -14,12 +14,16 @@ import org.springframework.transaction.annotation.Transactional;
 import com.worksphere.dto.PageResponse;
 import com.worksphere.dto.ProjectRequest;
 import com.worksphere.dto.ProjectResponse;
+import com.worksphere.exception.ConflictException;
 import com.worksphere.exception.ResourceNotFoundException;
 import com.worksphere.model.Project;
 import com.worksphere.model.ProjectStatus;
 import com.worksphere.model.RoleName;
+import com.worksphere.model.Task;
+import com.worksphere.model.TaskStatus;
 import com.worksphere.model.Team;
 import com.worksphere.model.TeamMember;
+import com.worksphere.model.TeamMemberId;
 import com.worksphere.model.User;
 import com.worksphere.repository.KudosRepository;
 import com.worksphere.repository.ProjectRepository;
@@ -103,10 +107,27 @@ public class ProjectService {
     @Transactional
     public ProjectResponse update(Long id, ProjectRequest request, User currentUser) {
         Project project = getEntityById(id);
-        verifyProjectWriteAccess(project.getTeam(), currentUser);
+        Team previousTeam = project.getTeam();
+        verifyProjectWriteAccess(previousTeam, currentUser);
 
         Team team = teamService.getEntityById(request.teamId());
         verifyProjectWriteAccess(team, currentUser);
+
+        if (!previousTeam.getId().equals(team.getId())) {
+            List<Task> unfinishedTasks = taskRepository.findByProject_IdAndStatusNot(id, TaskStatus.DONE);
+            for (Task unfinished : unfinishedTasks) {
+                User assignee = unfinished.getAssignedTo();
+                if (assignee == null) {
+                    continue;
+                }
+                boolean inTargetTeam = team.getManager().getId().equals(assignee.getId())
+                        || teamMemberRepository.existsById(new TeamMemberId(team.getId(), assignee.getId()));
+                if (!inTargetTeam) {
+                    throw new ConflictException(
+                            "Cannot move project to another team while assignees of unfinished tasks are not members of the target team.");
+                }
+            }
+        }
 
         project.setName(request.name().trim());
         project.setDescription(request.description() == null ? null : request.description().trim());
