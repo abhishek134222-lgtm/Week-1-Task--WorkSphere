@@ -137,8 +137,14 @@ public class UserService {
             }
         }
 
-        if (request.role() == RoleName.EMPLOYEE && teamRepository.existsByManager_Id(id)) {
-            throw new ConflictException("Cannot change role to Employee while user manages one or more teams.");
+        boolean roleChanged = request.role() != user.getRole().getName();
+        if (roleChanged && request.role() != RoleName.MANAGER && teamRepository.existsByManager_Id(id)) {
+            throw new ConflictException("Cannot change role from Manager while user manages one or more teams.");
+        }
+        if (roleChanged
+                && (request.role() == RoleName.MANAGER || request.role() == RoleName.ADMIN)
+                && teamMemberRepository.existsByUser_Id(id)) {
+            throw new ConflictException("Cannot change role to Manager or Admin while user is a member of a team. Remove them from the team first.");
         }
 
         String email = request.email().trim().toLowerCase();

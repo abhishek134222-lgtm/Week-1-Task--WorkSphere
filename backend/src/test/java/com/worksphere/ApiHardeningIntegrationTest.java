@@ -851,6 +851,111 @@ class ApiHardeningIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    void onlyActiveManagerCanBeNewlySetAsTeamManagerAndOnlyActiveEmployeeAsMember() throws Exception {
+        Role managerRole = roleRepository.findByName(RoleName.MANAGER).orElseThrow();
+        User inactiveManager = createUser("Inactive Mgr", "inactivemgr@test.local", "SecretPass1!", managerRole, false);
+
+        // Admin cannot be set as new team manager (400)
+        mockMvc.perform(post("/api/teams")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Invalid Admin Mgr Team\",\"managerId\":" + admin.getId() + ",\"memberIds\":[]}"))
+                .andExpect(status().isBadRequest());
+
+        // Inactive manager cannot be set as new team manager (400)
+        mockMvc.perform(post("/api/teams")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Invalid Inactive Mgr Team\",\"managerId\":" + inactiveManager.getId() + ",\"memberIds\":[]}"))
+                .andExpect(status().isBadRequest());
+
+        // Manager or inactive employee cannot be newly added as team member via create, update, or add-member (400)
+        mockMvc.perform(post("/api/teams")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Invalid Member Create\",\"managerId\":" + manager.getId() + ",\"memberIds\":[" + manager.getId() + "]}"))
+                .andExpect(status().isBadRequest());
+
+        Team team1 = project1.getTeam();
+        mockMvc.perform(put("/api/teams/" + team1.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + team1.getName() + "\",\"managerId\":" + manager.getId() + ",\"memberIds\":[" + activeEmployee.getId() + "," + inactiveEmployee.getId() + "]}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/teams/" + team1.getId() + "/members/" + manager.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void roleChangeBlockedWhileManagingOrMemberOfTeamAndLegacyTeamsRemainEditable() throws Exception {
+        // Changing manager's role to ADMIN while managing a team returns 409
+        mockMvc.perform(put("/api/users/" + manager.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + manager.getName() + "\",\"email\":\"" + manager.getEmail() + "\",\"role\":\"ADMIN\",\"active\":true}"))
+                .andExpect(status().isConflict());
+
+        // Changing team member's role to MANAGER or ADMIN returns 409 until removed from team
+        Role employeeRole = roleRepository.findByName(RoleName.EMPLOYEE).orElseThrow();
+        User cleanMember = createUser("Clean Member", "cleanmember@test.local", "SecretPass1!", employeeRole, true);
+        Team team1 = project1.getTeam();
+        teamMemberRepository.save(new TeamMember(team1, cleanMember));
+
+        mockMvc.perform(put("/api/users/" + cleanMember.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + cleanMember.getName() + "\",\"email\":\"" + cleanMember.getEmail() + "\",\"role\":\"MANAGER\",\"active\":true}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(put("/api/users/" + cleanMember.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + cleanMember.getName() + "\",\"email\":\"" + cleanMember.getEmail() + "\",\"role\":\"ADMIN\",\"active\":true}"))
+                .andExpect(status().isConflict());
+
+        // After removing from team, promotion succeeds
+        mockMvc.perform(delete("/api/teams/" + team1.getId() + "/members/" + cleanMember.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/users/" + cleanMember.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + cleanMember.getName() + "\",\"email\":\"" + cleanMember.getEmail() + "\",\"role\":\"MANAGER\",\"active\":true}"))
+                .andExpect(status().isOk());
+
+        // Legacy team with ADMIN manager and non-EMPLOYEE member still loads, edits name, and allows replacing/removing invalid users
+        Team legacyTeam = new Team();
+        legacyTeam.setName("Legacy Team");
+        legacyTeam.setManager(admin);
+        legacyTeam = teamRepository.save(legacyTeam);
+        teamMemberRepository.save(new TeamMember(legacyTeam, manager));
+
+        mockMvc.perform(get("/api/teams")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        // Editing name while keeping legacy manager & member works
+        mockMvc.perform(put("/api/teams/" + legacyTeam.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Legacy Team Renamed\",\"managerId\":" + admin.getId() + ",\"memberIds\":[" + manager.getId() + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Legacy Team Renamed"));
+
+        // Replacing invalid manager with valid manager and removing invalid member works
+        mockMvc.perform(put("/api/teams/" + legacyTeam.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Legacy Team Fixed\",\"managerId\":" + manager.getId() + ",\"memberIds\":[" + activeEmployee.getId() + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.managerId").value(manager.getId()))
+                .andExpect(jsonPath("$.memberCount").value(1));
+    }
+
     private User createUser(String name, String email, String rawPassword, Role role, boolean active) {
         User u = new User();
         u.setName(name);

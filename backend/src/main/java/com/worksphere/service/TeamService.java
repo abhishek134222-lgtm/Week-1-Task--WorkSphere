@@ -60,7 +60,7 @@ public class TeamService {
         if (teamRepository.existsByNameIgnoreCase(name)) {
             throw new BadRequestException("A team with this name already exists.");
         }
-        User manager = validateManager(request.managerId());
+        User manager = validateNewManager(request.managerId());
 
         Team team = new Team();
         team.setName(name);
@@ -89,8 +89,8 @@ public class TeamService {
 
         User previousManager = team.getManager();
         User nextManager = previousManager;
-        if (role == RoleName.ADMIN) {
-            nextManager = validateManager(request.managerId());
+        if (role == RoleName.ADMIN && !request.managerId().equals(previousManager.getId())) {
+            nextManager = validateNewManager(request.managerId());
             team.setManager(nextManager);
         }
         team.setName(name);
@@ -147,8 +147,8 @@ public class TeamService {
         User user = userService.getEntityById(userId);
         TeamMemberId id = new TeamMemberId(teamId, userId);
         if (!teamMemberRepository.existsById(id)) {
-            if (!user.isActive()) {
-                throw new BadRequestException("Cannot add an inactive user to a team.");
+            if (!user.isActive() || user.getRole().getName() != RoleName.EMPLOYEE) {
+                throw new BadRequestException("Only active Employee users can be added as team members.");
             }
             teamMemberRepository.save(new TeamMember(team, user));
         }
@@ -190,10 +190,10 @@ public class TeamService {
                 members.size());
     }
 
-    private User validateManager(Long managerId) {
+    private User validateNewManager(Long managerId) {
         User manager = userService.getEntityById(managerId);
-        if (manager.getRole().getName() == RoleName.EMPLOYEE) {
-            throw new BadRequestException("Selected user must have a Manager or Admin role.");
+        if (!manager.isActive() || manager.getRole().getName() != RoleName.MANAGER) {
+            throw new BadRequestException("Selected team manager must be an active user with the MANAGER role.");
         }
         return manager;
     }
@@ -205,8 +205,9 @@ public class TeamService {
         Set<Long> uniqueIds = new LinkedHashSet<>(memberIds);
         for (Long userId : uniqueIds) {
             User user = userService.getEntityById(userId);
-            if (!existingMemberIds.contains(userId) && !user.isActive()) {
-                throw new BadRequestException("Cannot add an inactive user to a team.");
+            if (!existingMemberIds.contains(userId)
+                    && (!user.isActive() || user.getRole().getName() != RoleName.EMPLOYEE)) {
+                throw new BadRequestException("Only active Employee users can be added as team members.");
             }
         }
         teamMemberRepository.deleteByTeam_Id(team.getId());
