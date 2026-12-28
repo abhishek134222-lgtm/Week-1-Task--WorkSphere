@@ -517,17 +517,11 @@ export default function ProjectsView() {
             <input
               id="proj-due"
               type="date"
-              disabled={Boolean(editing && currentUser?.role !== 'ADMIN')}
               min={editing?.dueDate && editing.dueDate < getLocalTodayIso() ? undefined : getLocalTodayIso()}
               value={form.dueDate}
               onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
-              className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none disabled:bg-slate-50 disabled:text-slate-400"
+              className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
             />
-            {editing && currentUser?.role !== 'ADMIN' && (
-              <p className="text-[11px] text-[var(--ws-muted)] mt-1">
-                Only administrators can change a project&apos;s due date.
-              </p>
-            )}
           </div>
 
           <div className="flex justify-end gap-3 pt-2">
