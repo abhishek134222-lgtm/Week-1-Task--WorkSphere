@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
@@ -144,6 +144,16 @@ export default function LoginPage() {
               {!submitting && <ArrowRight className="h-4 w-4" />}
             </button>
           </form>
+
+          <div className="mt-6 pt-5 border-t border-[var(--ws-border)] text-center text-sm text-[var(--ws-muted)]">
+            Need workspace access?{' '}
+            <Link
+              to="/create-account"
+              className="font-medium text-[#26344B] dark:text-blue-400 hover:underline"
+            >
+              Create account
+            </Link>
+          </div>
         </div>
       </div>
     </div>

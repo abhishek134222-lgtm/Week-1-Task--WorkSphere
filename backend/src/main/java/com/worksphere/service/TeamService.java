@@ -55,12 +55,24 @@ public class TeamService {
     }
 
     @Transactional
-    public TeamResponse create(TeamRequest request) {
+    public TeamResponse create(TeamRequest request, User currentUser) {
+        RoleName role = currentUser.getRole().getName();
+        if (role == RoleName.EMPLOYEE) {
+            throw new AccessDeniedException("Employees cannot create teams.");
+        }
         String name = request.name().trim();
         if (teamRepository.existsByNameIgnoreCase(name)) {
             throw new BadRequestException("A team with this name already exists.");
         }
-        User manager = validateNewManager(request.managerId());
+        User manager;
+        if (role == RoleName.MANAGER) {
+            if (request.managerId() != null && !request.managerId().equals(currentUser.getId())) {
+                throw new AccessDeniedException("Managers can only create teams with themselves as manager.");
+            }
+            manager = currentUser;
+        } else {
+            manager = validateNewManager(request.managerId());
+        }
 
         Team team = new Team();
         team.setName(name);

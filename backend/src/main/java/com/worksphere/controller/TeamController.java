@@ -42,9 +42,12 @@ public class TeamController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('ADMIN')")
-    public TeamResponse create(@Valid @RequestBody TeamRequest request) {
-        return teamService.create(request);
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public TeamResponse create(
+            @Valid @RequestBody TeamRequest request,
+            @AuthenticationPrincipal UserDetails principal) {
+        User currentUser = authService.getUserEntityByEmail(principal.getUsername());
+        return teamService.create(request, currentUser);
     }
 
     @PutMapping("/{id}")

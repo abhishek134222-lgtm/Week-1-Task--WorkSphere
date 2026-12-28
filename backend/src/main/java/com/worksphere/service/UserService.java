@@ -7,6 +7,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,7 +64,15 @@ public class UserService {
         this.loginRateLimiter = loginRateLimiter;
     }
 
-    public List<UserResponse> findAll() {
+    public List<UserResponse> findAllForUser(String currentUserEmail) {
+        User actor = userRepository.findByEmailIgnoreCase(currentUserEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("Current user not found."));
+        if (actor.getRole().getName() == RoleName.MANAGER) {
+            return userRepository.findAllByOrderByIdAsc().stream()
+                    .filter(u -> u.getRole().getName() == RoleName.EMPLOYEE)
+                    .map(AuthService::toUserResponse)
+                    .toList();
+        }
         return userRepository.findAllByOrderByIdAsc().stream()
                 .map(AuthService::toUserResponse)
                 .toList();
@@ -102,12 +111,24 @@ public class UserService {
                 .toList();
     }
 
-    public UserResponse findById(Long id) {
-        return AuthService.toUserResponse(getEntityById(id));
+    public UserResponse findByIdForUser(Long id, String currentUserEmail) {
+        User actor = userRepository.findByEmailIgnoreCase(currentUserEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("Current user not found."));
+        User target = getEntityById(id);
+        if (actor.getRole().getName() == RoleName.MANAGER
+                && target.getRole().getName() != RoleName.EMPLOYEE) {
+            throw new AccessDeniedException("Managers can only view Employee accounts.");
+        }
+        return AuthService.toUserResponse(target);
     }
 
     @Transactional
-    public UserResponse create(CreateUserRequest request) {
+    public UserResponse create(CreateUserRequest request, String currentUserEmail) {
+        User actor = userRepository.findByEmailIgnoreCase(currentUserEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("Current user not found."));
+        if (actor.getRole().getName() == RoleName.MANAGER && request.role() != RoleName.EMPLOYEE) {
+            throw new AccessDeniedException("Managers can only create Employee accounts.");
+        }
         String email = request.email().trim().toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new BadRequestException("A user with this email already exists.");
@@ -194,6 +215,17 @@ public class UserService {
         User target = getEntityById(id);
         if (target.getId().equals(admin.getId())) {
             throw new BadRequestException("You cannot delete your own account.");
+        }
+        if (admin.getRole().getName() == RoleName.MANAGER) {
+            if (target.getRole().getName() != RoleName.EMPLOYEE) {
+                throw new AccessDeniedException("Managers can only delete Employee accounts.");
+            }
+            boolean inAnotherManagersTeam = teamMemberRepository.findByUser_Id(id).stream()
+                    .anyMatch(tm -> !tm.getTeam().getManager().getId().equals(admin.getId()));
+            if (inAnotherManagersTeam) {
+                throw new AccessDeniedException(
+                        "You cannot delete an employee who belongs to another manager's team.");
+            }
         }
         if (target.getRole().getName() == RoleName.ADMIN
                 && target.isActive()
