@@ -1,28 +1,40 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --ws-page: #f8fafc;
+  --ws-surface: #ffffff;
+  --ws-raised: #f1f5f9;
+  --ws-border: #e2e8f0;
+  --ws-text: #1e293b;
+  --ws-muted: #64748b;
+  --ws-primary: #26344b;
+  --ws-primary-hover: #1e293b;
+}
+
+html.dark {
+  --ws-page: #0b1120;
+  --ws-surface: #111827;
+  --ws-raised: #1e293b;
+  --ws-border: #293548;
+  --ws-text: #f1f5f9;
+  --ws-muted: #94a3b8;
+  --ws-primary: #2563eb;
+  --ws-primary-hover: #1d4ed8;
+}
+
 @layer base {
   html,
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background-color: #f8fafc;
-    color: #1e293b;
+    background-color: var(--ws-page);
+    color: var(--ws-text);
     overflow-x: hidden;
   }
 
-  html.dark,
-  html.dark body {
-    background-color: #0f172a;
-    color: #f1f5f9;
-  }
-
   :focus-visible {
-    outline: 2px solid #26344b;
+    outline: 2px solid var(--ws-primary);
     outline-offset: 2px;
-  }
-
-  html.dark :focus-visible {
-    outline-color: #60a5fa;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -37,48 +49,75 @@
   }
 }
 
-/* Dark mode surface & text harmonization across existing enterprise cards */
+/* Token-backed helpers for shared surfaces, inputs, and primary actions */
+.ws-surface {
+  background-color: var(--ws-surface);
+  border-color: var(--ws-border);
+  color: var(--ws-text);
+}
+
+.ws-raised {
+  background-color: var(--ws-raised);
+  border-color: var(--ws-border);
+  color: var(--ws-text);
+}
+
+html.dark input:not([type='checkbox']):not([type='radio']),
+html.dark select,
+html.dark textarea {
+  background-color: var(--ws-raised);
+  color: var(--ws-text);
+  border-color: var(--ws-border);
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: var(--ws-muted);
+}
+
+/* Harmonize legacy surface/text/primary classes in dark mode using semantic tokens */
 html.dark .bg-white {
-  background-color: #1e293b;
+  background-color: var(--ws-surface);
 }
 
 html.dark .bg-\[\#F8FAFC\],
 html.dark .bg-\[\#F4F7FB\],
 html.dark .bg-\[\#F3FAF6\] {
-  background-color: #0f172a;
+  background-color: var(--ws-raised);
 }
 
 html.dark .bg-\[\#EAF0F7\],
 html.dark .bg-\[\#EEF2F7\],
 html.dark .bg-\[\#EBF0F7\] {
-  background-color: #334155;
-  color: #e2e8f0;
+  background-color: var(--ws-raised);
+  color: var(--ws-text);
 }
 
-html.dark .text-\[\#1E293B\] {
-  color: #f1f5f9;
+html.dark .bg-\[\#26344B\] {
+  background-color: var(--ws-primary);
+}
+
+html.dark .hover\:bg-\[\#1E293B\]:hover {
+  background-color: var(--ws-primary-hover);
+}
+
+html.dark .text-\[\#1E293B\],
+html.dark .text-\[\#26344B\] {
+  color: var(--ws-text);
 }
 
 html.dark .text-slate-600,
 html.dark .text-slate-500 {
-  color: #94a3b8;
+  color: var(--ws-muted);
 }
 
 html.dark .border-slate-200,
 html.dark .border-slate-100,
 html.dark .border-blue-100,
 html.dark .border-emerald-100 {
-  border-color: #334155;
+  border-color: var(--ws-border);
 }
 
 html.dark .divide-slate-100 > :not(:last-child) {
-  border-color: #334155;
-}
-
-html.dark input,
-html.dark select,
-html.dark textarea {
-  background-color: #0f172a;
-  color: #f1f5f9;
-  border-color: #334155;
+  border-color: var(--ws-border);
 }

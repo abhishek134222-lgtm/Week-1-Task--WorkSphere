@@ -451,8 +451,8 @@ export default function TaskHistoryPage() {
                               <span
                                 className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
                                   timeliness === 'Late'
-                                    ? 'bg-amber-50 text-amber-700'
-                                    : 'bg-emerald-50 text-emerald-700'
+                                    ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
+                                    : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
                                 }`}
                               >
                                 {timeliness}
@@ -545,7 +545,7 @@ export default function TaskHistoryPage() {
               Task: <span className="font-medium text-[#1E293B]">{kudosTarget.title}</span>
             </p>
             {kudosError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/60 px-3 py-2 text-sm text-red-700 dark:text-red-200">
                 {kudosError}
               </div>
             )}

@@ -8,22 +8,22 @@ const COLUMNS = [
     key: 'TODO',
     label: 'To Do',
     dotClass: 'bg-slate-500',
-    containerClass: 'bg-[#F8FAFC] border-slate-200',
-    badgeClass: 'bg-slate-200/70 text-slate-700',
+    containerClass: 'bg-[#F8FAFC] border-slate-200 dark:bg-slate-900/60 dark:border-slate-800',
+    badgeClass: 'bg-slate-200/70 text-slate-700 dark:bg-slate-700/80 dark:text-slate-200',
   },
   {
     key: 'IN_PROGRESS',
     label: 'In Progress',
     dotClass: 'bg-blue-600',
-    containerClass: 'bg-[#F4F7FB] border-blue-100',
-    badgeClass: 'bg-blue-100/80 text-blue-700',
+    containerClass: 'bg-[#F4F7FB] border-blue-100 dark:bg-slate-900/60 dark:border-slate-800',
+    badgeClass: 'bg-blue-100/80 text-blue-700 dark:bg-blue-950/80 dark:text-blue-300',
   },
   {
     key: 'DONE',
     label: 'Done',
     dotClass: 'bg-emerald-600',
-    containerClass: 'bg-[#F3FAF6] border-emerald-100',
-    badgeClass: 'bg-emerald-100/80 text-emerald-700',
+    containerClass: 'bg-[#F3FAF6] border-emerald-100 dark:bg-slate-900/60 dark:border-slate-800',
+    badgeClass: 'bg-emerald-100/80 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300',
   },
 ];
 
@@ -243,7 +243,7 @@ export default function KanbanBoard({
               </div>
 
               {colTasks.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-200 bg-white/60 py-8 px-4 text-center text-xs text-slate-400">
+                <div className="rounded-lg border border-dashed border-slate-200 dark:border-slate-700 bg-white/60 dark:bg-slate-900/40 py-8 px-4 text-center text-xs text-slate-400">
                   No tasks in {col.label}
                 </div>
               ) : (
@@ -256,34 +256,36 @@ export default function KanbanBoard({
                       draggable={isAssignee}
                       onDragStart={(e) => handleDragStart(e, task)}
                       onClick={() => onSelectTask && onSelectTask(task)}
-                      className={`bg-white rounded-lg border p-4 shadow-2xs hover:border-slate-300 transition-colors cursor-pointer ${
-                        overdue ? 'border-red-300 ring-1 ring-red-100' : 'border-slate-200/90'
+                      className={`bg-[var(--ws-surface)] rounded-lg border p-4 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-colors cursor-pointer ${
+                        overdue
+                          ? 'border-red-300 dark:border-red-700/80 ring-1 ring-red-100 dark:ring-red-900/40'
+                          : 'border-slate-200/90 dark:border-[var(--ws-border)]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2 mb-1">
-                        <h5 className="text-sm font-semibold text-[#1E293B] leading-snug">
+                        <h5 className="text-sm font-semibold text-[var(--ws-text)] leading-snug">
                           {task.title}
                         </h5>
                         {overdue && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 shrink-0">
                             <AlertCircle className="h-3 w-3" />
                             Overdue
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500 mb-3">{task.projectName}</p>
+                      <p className="text-xs text-[var(--ws-muted)] mb-3">{task.projectName}</p>
 
-                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 pt-1">
+                      <div className="flex items-center justify-between gap-2 text-xs text-[var(--ws-muted)] pt-1">
                         <span className="truncate">{task.assignedToName || 'Unassigned'}</span>
                         {task.status === 'DONE' ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-700 font-medium shrink-0">
+                          <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-medium shrink-0">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Completed {formatShortDate(task.completedAt || task.dueDate)}
                           </span>
                         ) : (
                           <span
                             className={`inline-flex items-center gap-1 shrink-0 ${
-                              overdue ? 'text-red-600 font-medium' : 'text-slate-500'
+                              overdue ? 'text-red-600 dark:text-red-400 font-medium' : 'text-[var(--ws-muted)]'
                             }`}
                           >
                             <Calendar className="h-3.5 w-3.5" />

@@ -119,7 +119,7 @@ export function DueThisWeekList({ tasks, onSelectTask }) {
     <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-[#1E293B]">Due this week</h3>
-        <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700">
+        <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300">
           {dueTasks.length}
         </span>
       </div>
@@ -144,7 +144,9 @@ export function DueThisWeekList({ tasks, onSelectTask }) {
                 </div>
                 <span
                   className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full shrink-0 ${
-                    overdue ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'
+                    overdue
+                      ? 'bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300'
+                      : 'bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
                   }`}
                 >
                   {overdue ? <AlertCircle className="h-3.5 w-3.5" /> : <Calendar className="h-3.5 w-3.5" />}

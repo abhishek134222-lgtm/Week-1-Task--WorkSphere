@@ -1,7 +1,10 @@
 package com.worksphere.service;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
@@ -14,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.worksphere.dto.PageResponse;
 import com.worksphere.dto.ProjectRequest;
 import com.worksphere.dto.ProjectResponse;
+import com.worksphere.exception.BadRequestException;
 import com.worksphere.exception.ConflictException;
 import com.worksphere.exception.ResourceNotFoundException;
 import com.worksphere.model.Project;
@@ -33,6 +37,8 @@ import com.worksphere.repository.TeamMemberRepository;
 
 @Service
 public class ProjectService {
+
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
 
     private final ProjectRepository projectRepository;
     private final TeamMemberRepository teamMemberRepository;
@@ -94,6 +100,11 @@ public class ProjectService {
         Team team = teamService.getEntityById(request.teamId());
         verifyProjectWriteAccess(team, currentUser);
 
+        LocalDate today = LocalDate.now(IST);
+        if (request.dueDate() != null && request.dueDate().isBefore(today)) {
+            throw new BadRequestException("Due date cannot be in the past.");
+        }
+
         Project project = new Project();
         project.setName(request.name().trim());
         project.setDescription(request.description() == null ? null : request.description().trim());
@@ -127,6 +138,13 @@ public class ProjectService {
                             "Cannot move project to another team while assignees of unfinished tasks are not members of the target team.");
                 }
             }
+        }
+
+        LocalDate today = LocalDate.now(IST);
+        if (request.dueDate() != null
+                && !Objects.equals(request.dueDate(), project.getDueDate())
+                && request.dueDate().isBefore(today)) {
+            throw new BadRequestException("Due date cannot be in the past.");
         }
 
         project.setName(request.name().trim());

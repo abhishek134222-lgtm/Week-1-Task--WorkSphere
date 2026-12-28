@@ -17,16 +17,16 @@ export default function AppLayout({ navItems, children }) {
   }
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200 w-64">
+    <div className="flex flex-col h-full bg-[var(--ws-surface)] border-r border-[var(--ws-border)] w-64">
       <div className="flex items-center justify-between px-5 py-5">
         <div className="flex items-center gap-3">
           <Logo size={32} />
-          <span className="text-base font-bold text-[#1E293B] tracking-tight">WorkSphere</span>
+          <span className="text-base font-bold text-[var(--ws-text)] tracking-tight">WorkSphere</span>
         </div>
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+          className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[var(--ws-muted)] hover:bg-[var(--ws-raised)]"
           aria-label="Close navigation"
         >
           <X className="h-5 w-5" />
@@ -34,7 +34,7 @@ export default function AppLayout({ navItems, children }) {
       </div>
 
       <div className="px-5 pt-2 pb-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ws-muted)]">
           Workspace
         </p>
       </div>
@@ -51,8 +51,8 @@ export default function AppLayout({ navItems, children }) {
               className={({ isActive }) =>
                 `min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-[#EAF0F7] text-[#1E293B] font-semibold'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-[#1E293B]'
+                    ? 'bg-[#EAF0F7] text-[#1E293B] font-semibold dark:bg-blue-950/70 dark:text-blue-200 border border-transparent dark:border-blue-800/60'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:text-[#1E293B] dark:hover:text-white'
                 }`
               }
             >
@@ -85,7 +85,7 @@ export default function AppLayout({ navItems, children }) {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC] text-[#1E293B] overflow-x-hidden">
+    <div className="min-h-screen flex bg-[var(--ws-page)] text-[var(--ws-text)] overflow-x-hidden">
       <aside className="hidden lg:block fixed inset-y-0 left-0 z-30 w-64">
         {sidebarContent}
       </aside>
@@ -93,7 +93,7 @@ export default function AppLayout({ navItems, children }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-slate-900/50"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
@@ -102,10 +102,10 @@ export default function AppLayout({ navItems, children }) {
       )}
 
       <div className="flex-1 lg:pl-64 min-w-0 flex flex-col">
-        <header className="lg:hidden sticky top-0 z-20 bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-between">
+        <header className="lg:hidden sticky top-0 z-20 bg-[var(--ws-surface)] border-b border-[var(--ws-border)] px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Logo size={28} />
-            <span className="font-bold text-sm text-[#1E293B]">WorkSphere</span>
+            <span className="font-bold text-sm text-[var(--ws-text)]">WorkSphere</span>
           </div>
           <div className="flex items-center gap-1">
             <button

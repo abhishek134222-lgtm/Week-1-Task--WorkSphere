@@ -42,40 +42,40 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8FAFC] lg:bg-white">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--ws-page)] lg:bg-[var(--ws-surface)]">
       {/* Desktop brand panel */}
-      <div className="hidden lg:flex lg:w-[42%] bg-[#26344B] text-white px-14 py-12 flex-col justify-center">
+      <div className="hidden lg:flex lg:w-[42%] bg-[#26344B] dark:bg-[#0f172a] dark:border-r dark:border-[var(--ws-border)] text-white px-14 py-12 flex-col justify-center">
         <div className="max-w-sm">
           <Logo size={48} inverted className="mb-7" />
-          <h1 className="text-5xl font-bold tracking-tight mb-4">WorkSphere</h1>
+          <h1 className="text-5xl font-bold tracking-tight mb-4 text-white">WorkSphere</h1>
           <p className="text-slate-300 text-base leading-relaxed">
             Manage projects, teams and tasks in one place.
           </p>
         </div>
       </div>
 
-      {/* Centred card on mobile/tablet, clean form panel on desktop */}
-      <div className="flex-1 flex items-center justify-center px-4 py-10 sm:px-12">
-        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 lg:border-0 lg:shadow-none lg:p-0">
+      {/* Centred card on mobile/tablet, seamless form panel on desktop */}
+      <div className="flex-1 flex items-center justify-center px-4 py-10 sm:px-12 bg-[var(--ws-page)] lg:bg-[var(--ws-surface)]">
+        <div className="w-full max-w-md bg-[var(--ws-surface)] rounded-2xl border border-[var(--ws-border)] shadow-sm p-6 sm:p-8 lg:bg-transparent lg:border-0 lg:shadow-none lg:p-0">
           <div className="flex items-center gap-3 mb-6 lg:hidden">
             <Logo size={36} />
-            <span className="text-lg font-bold text-[#1E293B] tracking-tight">WorkSphere</span>
+            <span className="text-lg font-bold text-[var(--ws-text)] tracking-tight">WorkSphere</span>
           </div>
 
-          <p className="text-xs font-semibold uppercase tracking-widest text-slate-500 mb-2">
+          <p className="text-xs font-semibold uppercase tracking-widest text-[var(--ws-muted)] mb-2">
             Workspace Access
           </p>
-          <h2 className="text-2xl sm:text-3xl font-bold text-[#1E293B] tracking-tight mb-1.5">
+          <h2 className="text-2xl sm:text-3xl font-bold text-[var(--ws-text)] tracking-tight mb-1.5">
             Sign in
           </h2>
-          <p className="text-sm text-slate-500 mb-7">
+          <p className="text-sm text-[var(--ws-muted)] mb-7">
             Enter your credentials to access WorkSphere.
           </p>
 
           {notice && !error && (
             <div
               role="status"
-              className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+              className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/60 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200"
             >
               {notice}
             </div>
@@ -84,7 +84,7 @@ export default function LoginPage() {
           {error && (
             <div
               role="alert"
-              className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              className="mb-5 rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/60 px-4 py-3 text-sm text-red-700 dark:text-red-200"
             >
               {error}
             </div>
@@ -138,7 +138,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full min-h-[44px] rounded-lg bg-[#26344B] hover:bg-[#1E293B] disabled:opacity-60 text-white font-medium text-sm py-2.5 px-4 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] rounded-lg bg-[#26344B] hover:bg-[#1E293B] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] disabled:opacity-60 text-white font-medium text-sm py-2.5 px-4 flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <span>{submitting ? 'Signing in...' : 'Login'}</span>
               {!submitting && <ArrowRight className="h-4 w-4" />}

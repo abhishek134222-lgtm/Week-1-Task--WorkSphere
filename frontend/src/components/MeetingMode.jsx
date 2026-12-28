@@ -134,7 +134,9 @@ export default function MeetingMode({ open, onClose, members, tasks }) {
                           </div>
                           <span
                             className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${
-                              overdue ? 'bg-red-50 text-red-700 font-semibold' : 'text-slate-500'
+                              overdue
+                                ? 'bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 font-semibold'
+                                : 'text-slate-500'
                             }`}
                           >
                             {t.dueDate || 'No due date'}

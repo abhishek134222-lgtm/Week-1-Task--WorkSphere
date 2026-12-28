@@ -12,10 +12,10 @@ import {
 } from '../../components/ui/StateBlocks';
 
 const STATUS_BADGES = {
-  PLANNED: 'bg-slate-100 text-slate-700',
-  ACTIVE: 'bg-blue-50 text-blue-700',
-  COMPLETED: 'bg-emerald-50 text-emerald-700',
-  ON_HOLD: 'bg-amber-50 text-amber-700',
+  PLANNED: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200',
+  ACTIVE: 'bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300',
+  COMPLETED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300',
+  ON_HOLD: 'bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300',
 };
 
 const EMPTY_FORM = {
@@ -25,6 +25,14 @@ const EMPTY_FORM = {
   dueDate: '',
   status: 'ACTIVE',
 };
+
+function getLocalTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export default function ProjectsView() {
   const { user: currentUser } = useAuth();
@@ -164,6 +172,11 @@ export default function ProjectsView() {
     setFormError('');
     if (!form.name.trim() || !form.teamId) {
       setFormError('Project name and team are required.');
+      return;
+    }
+    const todayIso = getLocalTodayIso();
+    if (form.dueDate && form.dueDate < todayIso && form.dueDate !== (editing?.dueDate || '')) {
+      setFormError('Due date cannot be in the past.');
       return;
     }
 
@@ -495,6 +508,7 @@ export default function ProjectsView() {
             <input
               id="proj-due"
               type="date"
+              min={editing?.dueDate && editing.dueDate < getLocalTodayIso() ? undefined : getLocalTodayIso()}
               value={form.dueDate}
               onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
               className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
@@ -693,7 +707,7 @@ export default function ProjectsView() {
             }}
             className="space-y-4"
           >
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/60 px-3.5 py-2.5 text-sm text-amber-800 dark:text-amber-200">
               Warning: <strong>{deleteTarget.name}</strong> has{' '}
               {deleteTarget.completedTasks} completed task
               {deleteTarget.completedTasks === 1 ? '' : 's'}. Deleting this project will

@@ -1,6 +1,7 @@
 package com.worksphere.service;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -31,6 +32,8 @@ import com.worksphere.repository.TeamMemberRepository;
 
 @Service
 public class TaskService {
+
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
 
     private final TaskRepository taskRepository;
     private final ProjectRepository projectRepository;
@@ -182,6 +185,11 @@ public class TaskService {
         Project project = resolveProject(request.projectId(), currentUser);
         verifyProjectManageAccess(project, currentUser);
 
+        LocalDate today = LocalDate.now(IST);
+        if (request.dueDate() != null && request.dueDate().isBefore(today)) {
+            throw new BadRequestException("Due date cannot be in the past.");
+        }
+
         Task task = new Task();
         task.setTitle(request.title().trim());
         task.setDescription(request.description() == null ? null : request.description().trim());
@@ -234,6 +242,12 @@ public class TaskService {
         }
         if (task.getStatus() == TaskStatus.DONE && !Objects.equals(request.dueDate(), task.getDueDate())) {
             throw new BadRequestException("Completed tasks cannot change due date. Reopen it first.");
+        }
+        LocalDate today = LocalDate.now(IST);
+        if (request.dueDate() != null
+                && !Objects.equals(request.dueDate(), task.getDueDate())
+                && request.dueDate().isBefore(today)) {
+            throw new BadRequestException("Due date cannot be in the past.");
         }
         task.setDueDate(request.dueDate());
         Long currentAssigneeId = task.getAssignedTo() != null ? task.getAssignedTo().getId() : null;

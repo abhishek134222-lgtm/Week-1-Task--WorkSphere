@@ -956,6 +956,91 @@ class ApiHardeningIntegrationTest {
                 .andExpect(jsonPath("$.memberCount").value(1));
     }
 
+    @Test
+    void pastDueDatesAreRejectedWhileTodayFutureAndUnchangedOverdueEditsAreAllowed() throws Exception {
+        String managerToken = jwtService.generateToken(manager);
+        Team team1 = project1.getTeam();
+        LocalDate todayIst = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        LocalDate yesterday = todayIst.minusDays(1);
+        LocalDate tomorrow = todayIst.plusDays(1);
+
+        // Creating project with past due date returns 400
+        mockMvc.perform(post("/api/projects")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Past Proj\",\"teamId\":" + team1.getId() + ",\"dueDate\":\"" + yesterday + "\",\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Creating project with today's due date succeeds (201)
+        mockMvc.perform(post("/api/projects")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Today Proj\",\"teamId\":" + team1.getId() + ",\"dueDate\":\"" + todayIst + "\",\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isCreated());
+
+        // Creating task with past due date returns 400
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Past Task\",\"priority\":\"MEDIUM\",\"dueDate\":\"" + yesterday + "\",\"projectId\":" + project1.getId() + "}"))
+                .andExpect(status().isBadRequest());
+
+        // Creating task with today's and future due date succeeds (201)
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Today Task\",\"priority\":\"MEDIUM\",\"dueDate\":\"" + todayIst + "\",\"projectId\":" + project1.getId() + "}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/tasks")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Future Task\",\"priority\":\"MEDIUM\",\"dueDate\":\"" + tomorrow + "\",\"projectId\":" + project1.getId() + "}"))
+                .andExpect(status().isCreated());
+
+        // Overdue project & task can still be edited if their dueDate is unchanged, but changing to a different past date returns 400
+        Project overdueProj = new Project();
+        overdueProj.setName("Overdue Proj");
+        overdueProj.setTeam(team1);
+        overdueProj.setStatus(ProjectStatus.ACTIVE);
+        overdueProj.setDueDate(yesterday.minusDays(2));
+        overdueProj = projectRepository.save(overdueProj);
+
+        mockMvc.perform(put("/api/projects/" + overdueProj.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Overdue Proj Renamed\",\"teamId\":" + team1.getId() + ",\"dueDate\":\"" + overdueProj.getDueDate() + "\",\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Overdue Proj Renamed"));
+
+        mockMvc.perform(put("/api/projects/" + overdueProj.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Overdue Proj Bad\",\"teamId\":" + team1.getId() + ",\"dueDate\":\"" + yesterday + "\",\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isBadRequest());
+
+        Task overdueTask = new Task();
+        overdueTask.setTitle("Overdue Task");
+        overdueTask.setStatus(TaskStatus.TODO);
+        overdueTask.setPriority(TaskPriority.HIGH);
+        overdueTask.setProject(project1);
+        overdueTask.setDueDate(yesterday.minusDays(3));
+        overdueTask = taskRepository.save(overdueTask);
+
+        mockMvc.perform(put("/api/tasks/" + overdueTask.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Overdue Task Updated\",\"priority\":\"HIGH\",\"dueDate\":\"" + overdueTask.getDueDate() + "\",\"projectId\":" + project1.getId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Overdue Task Updated"));
+
+        mockMvc.perform(put("/api/tasks/" + overdueTask.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Overdue Task Bad\",\"priority\":\"HIGH\",\"dueDate\":\"" + yesterday + "\",\"projectId\":" + project1.getId() + "}"))
+                .andExpect(status().isBadRequest());
+    }
+
     private User createUser(String name, String email, String rawPassword, Role role, boolean active) {
         User u = new User();
         u.setName(name);

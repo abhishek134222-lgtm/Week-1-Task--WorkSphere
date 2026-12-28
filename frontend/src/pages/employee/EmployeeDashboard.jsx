@@ -289,7 +289,7 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
               <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-[#EBF0F7] text-[#334155]">
                 {selectedTask.projectName}
               </span>
-              <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+              <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                 Priority: {selectedTask.priority}
               </span>
             </div>

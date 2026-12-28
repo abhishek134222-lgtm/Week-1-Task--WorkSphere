@@ -77,15 +77,15 @@ export function ErrorBanner({ message, onRetry }) {
 
 export function EmptyState({ icon: Icon, title, description, action }) {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-8 sm:p-10 text-center flex flex-col items-center gap-3">
+    <div className="bg-[var(--ws-surface)] rounded-xl border border-[var(--ws-border)] p-8 sm:p-10 text-center flex flex-col items-center gap-3">
       {Icon && (
-        <div className="h-11 w-11 rounded-full bg-[#EEF2F7] text-[#26344B] flex items-center justify-center">
+        <div className="h-11 w-11 rounded-full bg-[#EEF2F7] text-[#26344B] dark:bg-slate-800 dark:text-slate-200 flex items-center justify-center">
           <Icon className="h-5 w-5" />
         </div>
       )}
       <div className="space-y-1 max-w-sm">
-        <p className="text-sm font-semibold text-[#1E293B]">{title}</p>
-        {description && <p className="text-xs text-slate-500">{description}</p>}
+        <p className="text-sm font-semibold text-[var(--ws-text)]">{title}</p>
+        {description && <p className="text-xs text-[var(--ws-muted)]">{description}</p>}
       </div>
       {action}
     </div>
@@ -96,7 +96,7 @@ export function RefreshBar({ lastUpdated, refreshing, onRefresh }) {
   return (
     <div className="flex items-center gap-3 flex-wrap">
       {lastUpdated && (
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-[var(--ws-muted)]">
           Last updated: {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
         </span>
       )}
@@ -104,7 +104,7 @@ export function RefreshBar({ lastUpdated, refreshing, onRefresh }) {
         type="button"
         onClick={onRefresh}
         disabled={refreshing}
-        className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 px-3.5 py-2 text-xs font-medium text-[#1E293B] cursor-pointer"
+        className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-[var(--ws-border)] bg-[var(--ws-surface)] hover:bg-[var(--ws-raised)] disabled:opacity-60 px-3.5 py-2 text-xs font-medium text-[var(--ws-text)] cursor-pointer"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
         <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>

@@ -20,6 +20,14 @@ import {
   isTaskOverdue,
 } from '../../components/DashboardInsights';
 
+function getLocalTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 const EMPTY_TASK = {
   title: '',
   description: '',
@@ -148,6 +156,11 @@ export default function ManagerDashboard({ tasksOnly = false }) {
     }
     if (!form.projectId) {
       setFormError('Please select a project.');
+      return;
+    }
+    const todayIso = getLocalTodayIso();
+    if (form.dueDate && form.dueDate < todayIso && form.dueDate !== (editingTask?.dueDate || '')) {
+      setFormError('Due date cannot be in the past.');
       return;
     }
 
@@ -517,10 +530,10 @@ export default function ManagerDashboard({ tasksOnly = false }) {
                 <p
                   className={`mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
                     selectedWorkload.level === 'GREEN'
-                      ? 'bg-emerald-50 text-emerald-700'
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
                       : selectedWorkload.level === 'RED'
-                        ? 'bg-red-50 text-red-700'
-                        : 'bg-amber-50 text-amber-700'
+                        ? 'bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300'
+                        : 'bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
                   }`}
                 >
                   Workload: {selectedWorkload.openTasks} open, {selectedWorkload.overdueTasks} overdue (
@@ -587,6 +600,7 @@ export default function ManagerDashboard({ tasksOnly = false }) {
               <input
                 id="task-due"
                 type="date"
+                min={editingTask?.dueDate && editingTask.dueDate < getLocalTodayIso() ? undefined : getLocalTodayIso()}
                 value={form.dueDate}
                 disabled={editingTask?.status === 'DONE'}
                 onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
