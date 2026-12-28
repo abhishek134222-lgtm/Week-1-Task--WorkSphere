@@ -42,8 +42,9 @@ function getTimeBucket(completedAtStr) {
   return 'Older';
 }
 
-function isLate(task) {
-  return Boolean(task.dueDate && task.completedAt && task.completedAt > task.dueDate);
+function getTimeliness(task) {
+  if (!task.dueDate || !task.completedAt) return '';
+  return task.completedAt > task.dueDate ? 'Late' : 'On time';
 }
 
 export default function TaskHistoryPage() {
@@ -191,7 +192,7 @@ export default function TaskHistoryPage() {
           t.priority,
           t.dueDate || '',
           t.completedAt || '',
-          isLate(t) ? 'Late' : 'On time',
+          getTimeliness(t),
         ]),
       ];
       const csv = rows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
@@ -218,12 +219,11 @@ export default function TaskHistoryPage() {
       '',
       ...(thisWeekTasks.length === 0
         ? ['No tasks completed this week.']
-        : thisWeekTasks.map(
-            (t) =>
-              `- ${t.title} [${t.projectName}] (${t.assignedToName || 'Unassigned'}) — ${
-                isLate(t) ? 'Late' : 'On time'
-              }`
-          )),
+        : thisWeekTasks.map((t) => {
+            const timeliness = getTimeliness(t);
+            const suffix = timeliness ? ` — ${timeliness}` : '';
+            return `- ${t.title} [${t.projectName}] (${t.assignedToName || 'Unassigned'})${suffix}`;
+          })),
     ];
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
@@ -432,7 +432,7 @@ export default function TaskHistoryPage() {
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
                   {items.map((task) => {
-                    const late = isLate(task);
+                    const timeliness = getTimeliness(task);
                     const canReopen = task.assignedToId === currentUser?.id;
                     const canSendKudos =
                       isManagerOrAdmin &&
@@ -447,15 +447,17 @@ export default function TaskHistoryPage() {
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-sm font-semibold text-[#1E293B]">{task.title}</p>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                                late
-                                  ? 'bg-amber-50 text-amber-700'
-                                  : 'bg-emerald-50 text-emerald-700'
-                              }`}
-                            >
-                              {late ? 'Late' : 'On time'}
-                            </span>
+                            {timeliness && (
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                                  timeliness === 'Late'
+                                    ? 'bg-amber-50 text-amber-700'
+                                    : 'bg-emerald-50 text-emerald-700'
+                                }`}
+                              >
+                                {timeliness}
+                              </span>
+                            )}
                             {alreadySent && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#EEF2F7] text-[#26344B]">
                                 <Award className="h-3 w-3 text-amber-500" />

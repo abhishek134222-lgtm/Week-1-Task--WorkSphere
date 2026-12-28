@@ -21,6 +21,7 @@ import com.worksphere.exception.TooManyRequestsException;
 import com.worksphere.model.Role;
 import com.worksphere.model.RoleName;
 import com.worksphere.model.User;
+import com.worksphere.repository.KudosRepository;
 import com.worksphere.repository.RoleRepository;
 import com.worksphere.repository.TaskRepository;
 import com.worksphere.repository.TeamMemberRepository;
@@ -39,6 +40,7 @@ public class UserService {
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
     private final TaskRepository taskRepository;
+    private final KudosRepository kudosRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginRateLimiter loginRateLimiter;
 
@@ -48,6 +50,7 @@ public class UserService {
             TeamRepository teamRepository,
             TeamMemberRepository teamMemberRepository,
             TaskRepository taskRepository,
+            KudosRepository kudosRepository,
             PasswordEncoder passwordEncoder,
             LoginRateLimiter loginRateLimiter) {
         this.userRepository = userRepository;
@@ -55,6 +58,7 @@ public class UserService {
         this.teamRepository = teamRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.taskRepository = taskRepository;
+        this.kudosRepository = kudosRepository;
         this.passwordEncoder = passwordEncoder;
         this.loginRateLimiter = loginRateLimiter;
     }
@@ -191,6 +195,9 @@ public class UserService {
         }
         if (taskRepository.existsByAssignedTo_Id(id)) {
             throw new ConflictException("Cannot delete user because they have assigned tasks.");
+        }
+        if (kudosRepository.existsBySender_IdOrRecipient_Id(id, id)) {
+            throw new ConflictException("Cannot delete user because they have sent or received kudos. Deactivate the account instead.");
         }
 
         teamMemberRepository.deleteByUser_Id(id);

@@ -469,7 +469,7 @@ export default function ManagerDashboard({ tasksOnly = false }) {
                   setForm({
                     ...form,
                     projectId: nextProjectId,
-                    assignedToId: keepAssignee ? form.assignedToId : '',
+                    assignedToId: editingTask?.status === 'DONE' || keepAssignee ? form.assignedToId : '',
                   });
                 }}
                 className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
@@ -490,8 +490,9 @@ export default function ManagerDashboard({ tasksOnly = false }) {
               <select
                 id="task-assignee"
                 value={form.assignedToId}
+                disabled={editingTask?.status === 'DONE'}
                 onChange={(e) => setForm({ ...form, assignedToId: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
+                className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none disabled:bg-slate-50 disabled:text-slate-400"
               >
                 <option value="">Unassigned</option>
                 {validAssignees.map((u) => {
@@ -507,6 +508,11 @@ export default function ManagerDashboard({ tasksOnly = false }) {
                   );
                 })}
               </select>
+              {editingTask?.status === 'DONE' && (
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Completed tasks cannot be reassigned or unassigned. The assignee must reopen it first.
+                </p>
+              )}
               {selectedWorkload && (
                 <p
                   className={`mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${

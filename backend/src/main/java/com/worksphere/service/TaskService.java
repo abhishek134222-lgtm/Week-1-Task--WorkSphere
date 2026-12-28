@@ -3,6 +3,7 @@ package com.worksphere.service;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -22,6 +23,7 @@ import com.worksphere.model.TaskPriority;
 import com.worksphere.model.TaskStatus;
 import com.worksphere.model.TeamMemberId;
 import com.worksphere.model.User;
+import com.worksphere.repository.KudosRepository;
 import com.worksphere.repository.ProjectRepository;
 import com.worksphere.repository.TaskRepository;
 import com.worksphere.repository.TeamMemberRepository;
@@ -32,6 +34,7 @@ public class TaskService {
     private final TaskRepository taskRepository;
     private final ProjectRepository projectRepository;
     private final TeamMemberRepository teamMemberRepository;
+    private final KudosRepository kudosRepository;
     private final ProjectService projectService;
     private final UserService userService;
 
@@ -39,11 +42,13 @@ public class TaskService {
             TaskRepository taskRepository,
             ProjectRepository projectRepository,
             TeamMemberRepository teamMemberRepository,
+            KudosRepository kudosRepository,
             ProjectService projectService,
             UserService userService) {
         this.taskRepository = taskRepository;
         this.projectRepository = projectRepository;
         this.teamMemberRepository = teamMemberRepository;
+        this.kudosRepository = kudosRepository;
         this.projectService = projectService;
         this.userService = userService;
     }
@@ -142,7 +147,11 @@ public class TaskService {
                         && t.getCompletedAt() != null
                         && t.getCompletedAt().isAfter(t.getDueDate()))
                 .count();
-        long onTime = completed - late;
+        long onTime = filtered.stream()
+                .filter(t -> t.getDueDate() != null
+                        && t.getCompletedAt() != null
+                        && !t.getCompletedAt().isAfter(t.getDueDate()))
+                .count();
 
         int totalPages = completed == 0 ? 0 : (int) Math.ceil((double) completed / size);
         int start = page * size;
@@ -221,6 +230,9 @@ public class TaskService {
         }
         task.setDueDate(request.dueDate());
         Long currentAssigneeId = task.getAssignedTo() != null ? task.getAssignedTo().getId() : null;
+        if (task.getStatus() == TaskStatus.DONE && !Objects.equals(request.assignedToId(), currentAssigneeId)) {
+            throw new BadRequestException("Completed tasks cannot be reassigned or unassigned. The assignee must reopen the task first.");
+        }
         if (request.assignedToId() != null) {
             User assignee = userService.getEntityById(request.assignedToId());
             boolean isExistingAssignment = !projectChanged && request.assignedToId().equals(currentAssigneeId);
@@ -256,6 +268,7 @@ public class TaskService {
             throw new AccessDeniedException("Employees cannot delete tasks.");
         }
         verifyProjectManageAccess(task.getProject(), currentUser);
+        kudosRepository.deleteByTask_Id(id);
         taskRepository.delete(task);
     }
 
