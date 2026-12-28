@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, Menu, Moon, Sun, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -9,6 +9,7 @@ export default function AppLayout({ navItems, children }) {
   const { logout } = useAuth();
   const { dark, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   function handleLogout() {
@@ -127,7 +128,12 @@ export default function AppLayout({ navItems, children }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto min-w-0">{children}</main>
+        <main
+          key={location.pathname}
+          className="ws-page-enter flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto min-w-0"
+        >
+          {children}
+        </main>
       </div>
     </div>
   );

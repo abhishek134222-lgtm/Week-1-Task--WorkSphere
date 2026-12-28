@@ -17,11 +17,11 @@ export default function Modal({ open, title, onClose, children, maxWidth = 'max-
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 ws-backdrop-enter"
       onClick={onClose}
     >
       <div
-        className={`bg-[var(--ws-surface)] rounded-xl border border-[var(--ws-border)] shadow-xl w-full ${maxWidth} max-h-[90vh] flex flex-col`}
+        className={`bg-[var(--ws-surface)] rounded-xl border border-[var(--ws-border)] shadow-xl w-full ${maxWidth} max-h-[90vh] flex flex-col ws-modal-enter`}
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}

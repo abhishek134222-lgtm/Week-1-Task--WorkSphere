@@ -71,7 +71,7 @@ export default function CreateAccountPage() {
 
       {/* Form panel */}
       <div className="flex-1 flex items-center justify-center px-4 py-10 sm:px-12 bg-[var(--ws-page)] lg:bg-[var(--ws-surface)]">
-        <div className="w-full max-w-md bg-[var(--ws-surface)] rounded-2xl border border-[var(--ws-border)] shadow-sm p-6 sm:p-8 lg:bg-transparent lg:border-0 lg:shadow-none lg:p-0">
+        <div className="ws-page-enter w-full max-w-md bg-[var(--ws-surface)] rounded-2xl border border-[var(--ws-border)] shadow-sm p-6 sm:p-8 lg:bg-transparent lg:border-0 lg:shadow-none lg:p-0">
           <div className="flex items-center gap-3 mb-6 lg:hidden">
             <Logo size={36} />
             <span className="text-lg font-bold text-[var(--ws-text)] tracking-tight">WorkSphere</span>
