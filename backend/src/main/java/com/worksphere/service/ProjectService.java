@@ -140,6 +140,11 @@ public class ProjectService {
             }
         }
 
+        if (currentUser.getRole().getName() == RoleName.MANAGER
+                && !Objects.equals(request.dueDate(), project.getDueDate())) {
+            throw new AccessDeniedException("Only administrators can change a project's due date.");
+        }
+
         LocalDate today = LocalDate.now(IST);
         if (request.dueDate() != null
                 && !Objects.equals(request.dueDate(), project.getDueDate())

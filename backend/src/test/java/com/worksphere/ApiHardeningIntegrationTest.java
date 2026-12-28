@@ -1220,6 +1220,41 @@ class ApiHardeningIntegrationTest {
                 .andExpect(status().isTooManyRequests());
     }
 
+    @Test
+    void managerCannotChangeProjectDueDateButCanChangeTaskDueDate() throws Exception {
+        String managerToken = jwtService.generateToken(manager);
+        Team team1 = project1.getTeam();
+        LocalDate newDate = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(30);
+
+        // Manager cannot change project dueDate (403)
+        mockMvc.perform(put("/api/projects/" + project1.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + project1.getName() + "\",\"teamId\":" + team1.getId() + ",\"dueDate\":\"" + newDate + "\",\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isForbidden());
+
+        // Manager can still edit project when dueDate is unchanged (200)
+        mockMvc.perform(put("/api/projects/" + project1.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Updated By Manager\",\"teamId\":" + team1.getId() + ",\"dueDate\":\"" + project1.getDueDate() + "\",\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Updated By Manager"));
+
+        // Manager can change an open task's dueDate (200)
+        Task openTask = taskRepository.findByProject_IdOrderByIdAsc(project1.getId()).stream()
+                .filter(t -> t.getStatus() != TaskStatus.DONE)
+                .findFirst()
+                .orElseThrow();
+
+        mockMvc.perform(put("/api/tasks/" + openTask.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"" + openTask.getTitle() + "\",\"priority\":\"MEDIUM\",\"dueDate\":\"" + newDate + "\",\"projectId\":" + project1.getId() + ",\"assignedToId\":" + activeEmployee.getId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dueDate").value(newDate.toString()));
+    }
+
     private User createUser(String name, String email, String rawPassword, Role role, boolean active) {
         User u = new User();
         u.setName(name);
