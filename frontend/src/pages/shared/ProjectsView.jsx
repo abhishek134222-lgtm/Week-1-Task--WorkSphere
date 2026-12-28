@@ -129,7 +129,7 @@ export default function ProjectsView() {
     setEditing(null);
     setForm({
       ...EMPTY_FORM,
-      teamId: teams[0]?.id ? String(teams[0].id) : '',
+      teamId: '',
     });
     setFormError('');
     setModalOpen(true);
@@ -474,13 +474,22 @@ export default function ProjectsView() {
                 onChange={(e) => setForm({ ...form, teamId: e.target.value })}
                 className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
               >
-                <option value="">Select team</option>
+                <option value="">Select team &amp; manager</option>
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name}
+                    {t.name} (Manager: {t.managerName})
                   </option>
                 ))}
               </select>
+              <p className="text-[11px] text-[var(--ws-muted)] mt-1">
+                {(() => {
+                  const selectedTeam = teams.find((t) => String(t.id) === String(form.teamId));
+                  if (selectedTeam) {
+                    return `Assigned manager: ${selectedTeam.managerName}`;
+                  }
+                  return 'Need a different manager? Create a team for them on the Teams page first.';
+                })()}
+              </p>
             </div>
 
             <div>
