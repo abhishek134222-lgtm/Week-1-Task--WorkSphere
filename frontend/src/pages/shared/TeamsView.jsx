@@ -67,7 +67,33 @@ export default function TeamsView() {
     loadData();
   }, []);
 
-  const managers = assignees.filter((u) => u.role === 'MANAGER' || u.role === 'ADMIN');
+  const managers = useMemo(
+    () => assignees.filter((u) => u.active && u.role === 'MANAGER'),
+    [assignees]
+  );
+
+  const managerOptions = useMemo(() => {
+    if (!editingTeam?.managerId) return managers;
+    if (managers.some((m) => m.id === editingTeam.managerId)) return managers;
+    const legacyManager = assignees.find((u) => u.id === editingTeam.managerId);
+    return [
+      legacyManager || {
+        id: editingTeam.managerId,
+        name: editingTeam.managerName,
+        role: 'INVALID',
+        active: false,
+      },
+      ...managers,
+    ];
+  }, [managers, assignees, editingTeam]);
+
+  const memberOptions = useMemo(() => {
+    const valid = assignees.filter((u) => u.active && u.role === 'EMPLOYEE');
+    if (!editingTeam?.members?.length) return valid;
+    const validIds = new Set(valid.map((u) => u.id));
+    const legacyMembers = editingTeam.members.filter((m) => !validIds.has(m.id));
+    return [...legacyMembers, ...valid];
+  }, [assignees, editingTeam]);
 
   const teamManagerOptions = useMemo(() => {
     const map = new Map();
@@ -327,9 +353,10 @@ export default function TeamsView() {
                 className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
               >
                 <option value="">Select manager</option>
-                {managers.map((m) => (
+                {managerOptions.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.role})
+                    {m.name} ({m.role}
+                    {!m.active || m.role !== 'MANAGER' ? ' — invalid, replace' : ''})
                   </option>
                 ))}
               </select>
@@ -339,23 +366,29 @@ export default function TeamsView() {
           <div>
             <label className="block text-sm font-medium text-[#1E293B] mb-2">Team Members</label>
             <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
-              {assignees.map((u) => (
-                <label
-                  key={u.id}
-                  className="min-h-[44px] flex items-center justify-between px-3 py-2 text-sm hover:bg-slate-50 cursor-pointer"
-                >
-                  <span>
-                    {u.name}{' '}
-                    <span className="text-xs text-slate-400">({u.role.toLowerCase()})</span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={memberIds.includes(u.id)}
-                    onChange={() => toggleMember(u.id)}
-                    className="h-4 w-4 rounded border-slate-300 text-[#26344B]"
-                  />
-                </label>
-              ))}
+              {memberOptions.map((u) => {
+                const isLegacyInvalid = !u.active || u.role !== 'EMPLOYEE';
+                return (
+                  <label
+                    key={u.id}
+                    className="min-h-[44px] flex items-center justify-between px-3 py-2 text-sm hover:bg-slate-50 cursor-pointer"
+                  >
+                    <span>
+                      {u.name}{' '}
+                      <span className="text-xs text-slate-400">
+                        ({u.role.toLowerCase()}
+                        {isLegacyInvalid ? ' — invalid, uncheck to remove' : ''})
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={memberIds.includes(u.id)}
+                      onChange={() => toggleMember(u.id)}
+                      className="h-4 w-4 rounded border-slate-300 text-[#26344B]"
+                    />
+                  </label>
+                );
+              })}
             </div>
           </div>
 
