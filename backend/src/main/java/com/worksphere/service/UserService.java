@@ -137,6 +137,10 @@ public class UserService {
             }
         }
 
+        if (request.role() == RoleName.EMPLOYEE && teamRepository.existsByManager_Id(id)) {
+            throw new ConflictException("Cannot change role to Employee while user manages one or more teams.");
+        }
+
         String email = request.email().trim().toLowerCase();
         if (!user.getEmail().equalsIgnoreCase(email) && userRepository.existsByEmailIgnoreCase(email)) {
             throw new BadRequestException("A user with this email already exists.");

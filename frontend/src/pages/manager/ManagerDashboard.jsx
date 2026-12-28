@@ -588,9 +588,15 @@ export default function ManagerDashboard({ tasksOnly = false }) {
                 id="task-due"
                 type="date"
                 value={form.dueDate}
+                disabled={editingTask?.status === 'DONE'}
                 onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none"
+                className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#26344B] focus:outline-none disabled:bg-slate-50 disabled:text-slate-400"
               />
+              {editingTask?.status === 'DONE' && (
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Completed tasks cannot change due date. Reopen it first.
+                </p>
+              )}
             </div>
           </div>
 
@@ -598,8 +604,10 @@ export default function ManagerDashboard({ tasksOnly = false }) {
             {editingTask ? (
               <button
                 type="button"
+                disabled={editingTask.status === 'DONE'}
+                title={editingTask.status === 'DONE' ? 'Completed tasks cannot be deleted.' : 'Delete task'}
                 onClick={handleDeleteTask}
-                className="min-h-[44px] inline-flex items-center gap-1.5 text-sm font-medium text-red-600 hover:text-red-700 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 <Trash2 className="h-4 w-4" />
                 <span>Delete</span>

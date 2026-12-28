@@ -690,27 +690,12 @@ class ApiHardeningIntegrationTest {
                         .content("{\"taskId\":" + doneTask.getId() + ",\"message\":\"Nice delivery!\"}"))
                 .andExpect(status().isCreated());
 
-        // Deleting task with kudos succeeds
+        // Deleting a DONE task directly returns 409
         mockMvc.perform(delete("/api/tasks/" + doneTask.getId())
                         .header("Authorization", "Bearer " + adminToken))
-                .andExpect(status().is2xxSuccessful());
+                .andExpect(status().isConflict());
 
-        // Create another DONE task with kudos and delete the whole project
-        Task secondDone = new Task();
-        secondDone.setTitle("Project Kudos Task");
-        secondDone.setStatus(TaskStatus.DONE);
-        secondDone.setPriority(TaskPriority.MEDIUM);
-        secondDone.setProject(project1);
-        secondDone.setAssignedTo(activeEmployee);
-        secondDone.setCompletedAt(LocalDate.now());
-        secondDone = taskRepository.save(secondDone);
-
-        mockMvc.perform(post("/api/kudos")
-                        .header("Authorization", "Bearer " + managerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"taskId\":" + secondDone.getId() + ",\"message\":\"Great finish!\"}"))
-                .andExpect(status().isCreated());
-
+        // Deleting a project with DONE tasks and kudos succeeds and removes related kudos
         mockMvc.perform(delete("/api/projects/" + project1.getId())
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().is2xxSuccessful());
@@ -792,14 +777,78 @@ class ApiHardeningIntegrationTest {
                         .content("{\"title\":\"Done Task\",\"description\":\"Desc\",\"status\":\"DONE\",\"priority\":\"MEDIUM\",\"projectId\":" + project1.getId() + ",\"assignedToId\":" + manager.getId() + "}"))
                 .andExpect(status().isBadRequest());
 
-        // Editing other fields while keeping the same assignee succeeds
+        // Editing other fields while keeping the same assignee and dueDate succeeds
         mockMvc.perform(put("/api/tasks/" + doneTask.getId())
                         .header("Authorization", "Bearer " + managerToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"Updated Done Title\",\"description\":\"Updated Desc\",\"status\":\"DONE\",\"priority\":\"HIGH\",\"projectId\":" + project1.getId() + ",\"assignedToId\":" + activeEmployee.getId() + "}"))
+                        .content("{\"title\":\"Updated Done Title\",\"description\":\"Updated Desc\",\"status\":\"DONE\",\"priority\":\"HIGH\",\"dueDate\":\"" + doneTask.getDueDate() + "\",\"projectId\":" + project1.getId() + ",\"assignedToId\":" + activeEmployee.getId() + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Updated Done Title"))
                 .andExpect(jsonPath("$.assignedToId").value(activeEmployee.getId()));
+    }
+
+    @Test
+    void removingTeamMemberOrMovingProjectWithUnfinishedTasksReturnsConflictAndNonMemberCannotChangeStatus() throws Exception {
+        Team team1 = project1.getTeam();
+        // activeEmployee has unfinished Task 1 (TODO) in team1/project1
+        mockMvc.perform(delete("/api/teams/" + team1.getId() + "/members/" + activeEmployee.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isConflict());
+
+        // Team edit omitting activeEmployee returns 409
+        mockMvc.perform(put("/api/teams/" + team1.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + team1.getName() + "\",\"managerId\":" + manager.getId() + ",\"memberIds\":[]}"))
+                .andExpect(status().isConflict());
+
+        // Moving project1 to another team where activeEmployee is not a member returns 409
+        Team otherTeam = new Team();
+        otherTeam.setName("Target Team");
+        otherTeam.setManager(manager);
+        otherTeam = teamRepository.save(otherTeam);
+
+        mockMvc.perform(put("/api/projects/" + project1.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + project1.getName() + "\",\"description\":\"Desc\",\"teamId\":" + otherTeam.getId() + ",\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isConflict());
+
+        // Non-member assigned to a task in project1 cannot change its status (403)
+        Role employeeRole = roleRepository.findByName(RoleName.EMPLOYEE).orElseThrow();
+        User outsider = createUser("Outsider", "outsider@test.local", "SecretPass1!", employeeRole, true);
+        Task legacyTask = createTask("Legacy Task", TaskStatus.TODO, project1, outsider);
+        String outsiderToken = jwtService.generateToken(outsider);
+
+        mockMvc.perform(patch("/api/tasks/" + legacyTask.getId() + "/status")
+                        .header("Authorization", "Bearer " + outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"IN_PROGRESS\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void completedTaskDueDateCannotBeChanged() throws Exception {
+        String managerToken = jwtService.generateToken(manager);
+        Task doneTask = taskRepository.findByProject_IdOrderByIdAsc(project1.getId()).stream()
+                .filter(t -> t.getStatus() == TaskStatus.DONE)
+                .findFirst()
+                .orElseThrow();
+
+        mockMvc.perform(put("/api/tasks/" + doneTask.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"" + doneTask.getTitle() + "\",\"description\":\"Desc\",\"status\":\"DONE\",\"priority\":\"MEDIUM\",\"dueDate\":\"" + LocalDate.now().plusDays(20) + "\",\"projectId\":" + project1.getId() + ",\"assignedToId\":" + activeEmployee.getId() + "}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void demotingTeamManagerToEmployeeReturnsConflict() throws Exception {
+        mockMvc.perform(put("/api/users/" + manager.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + manager.getName() + "\",\"email\":\"" + manager.getEmail() + "\",\"role\":\"EMPLOYEE\",\"active\":true}"))
+                .andExpect(status().isConflict());
     }
 
     private User createUser(String name, String email, String rawPassword, Role role, boolean active) {

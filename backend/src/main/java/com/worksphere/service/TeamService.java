@@ -11,12 +11,15 @@ import com.worksphere.dto.TeamRequest;
 import com.worksphere.dto.TeamResponse;
 import com.worksphere.dto.UserResponse;
 import com.worksphere.exception.BadRequestException;
+import com.worksphere.exception.ConflictException;
 import com.worksphere.exception.ResourceNotFoundException;
 import com.worksphere.model.RoleName;
+import com.worksphere.model.TaskStatus;
 import com.worksphere.model.Team;
 import com.worksphere.model.TeamMember;
 import com.worksphere.model.TeamMemberId;
 import com.worksphere.model.User;
+import com.worksphere.repository.TaskRepository;
 import com.worksphere.repository.TeamMemberRepository;
 import com.worksphere.repository.TeamRepository;
 
@@ -25,14 +28,17 @@ public class TeamService {
 
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
+    private final TaskRepository taskRepository;
     private final UserService userService;
 
     public TeamService(
             TeamRepository teamRepository,
             TeamMemberRepository teamMemberRepository,
+            TaskRepository taskRepository,
             UserService userService) {
         this.teamRepository = teamRepository;
         this.teamMemberRepository = teamMemberRepository;
+        this.taskRepository = taskRepository;
         this.userService = userService;
     }
 
@@ -81,8 +87,11 @@ public class TeamService {
             throw new BadRequestException("A team with this name already exists.");
         }
 
+        User previousManager = team.getManager();
+        User nextManager = previousManager;
         if (role == RoleName.ADMIN) {
-            team.setManager(validateManager(request.managerId()));
+            nextManager = validateManager(request.managerId());
+            team.setManager(nextManager);
         }
         team.setName(name);
         Team saved = teamRepository.save(team);
@@ -91,7 +100,30 @@ public class TeamService {
             Set<Long> existingMemberIds = teamMemberRepository.findByTeam_Id(saved.getId()).stream()
                     .map(tm -> tm.getUser().getId())
                     .collect(Collectors.toSet());
+            Set<Long> nextMemberIds = new LinkedHashSet<>(request.memberIds());
+            for (Long existingId : existingMemberIds) {
+                if (!nextMemberIds.contains(existingId) && !existingId.equals(nextManager.getId())
+                        && taskRepository.existsByProject_Team_IdAndAssignedTo_IdAndStatusNot(
+                                saved.getId(), existingId, TaskStatus.DONE)) {
+                    throw new ConflictException(
+                            "Cannot remove team member because they have unfinished tasks in this team's projects.");
+                }
+            }
+            if (!previousManager.getId().equals(nextManager.getId())
+                    && !nextMemberIds.contains(previousManager.getId())
+                    && taskRepository.existsByProject_Team_IdAndAssignedTo_IdAndStatusNot(
+                            saved.getId(), previousManager.getId(), TaskStatus.DONE)) {
+                throw new ConflictException(
+                        "Cannot remove team manager because they have unfinished tasks in this team's projects.");
+            }
             syncMembers(saved, request.memberIds(), existingMemberIds);
+        } else if (!previousManager.getId().equals(nextManager.getId())) {
+            boolean stillMember = teamMemberRepository.existsById(new TeamMemberId(saved.getId(), previousManager.getId()));
+            if (!stillMember && taskRepository.existsByProject_Team_IdAndAssignedTo_IdAndStatusNot(
+                    saved.getId(), previousManager.getId(), TaskStatus.DONE)) {
+                throw new ConflictException(
+                        "Cannot remove team manager because they have unfinished tasks in this team's projects.");
+            }
         }
         return toTeamResponse(saved);
     }
@@ -129,6 +161,12 @@ public class TeamService {
         if (currentUser.getRole().getName() == RoleName.MANAGER
                 && !team.getManager().getId().equals(currentUser.getId())) {
             throw new AccessDeniedException("You can only manage members of your own teams.");
+        }
+        if (!team.getManager().getId().equals(userId)
+                && taskRepository.existsByProject_Team_IdAndAssignedTo_IdAndStatusNot(
+                        teamId, userId, TaskStatus.DONE)) {
+            throw new ConflictException(
+                    "Cannot remove team member because they have unfinished tasks in this team's projects.");
         }
         teamMemberRepository.deleteByTeam_IdAndUser_Id(teamId, userId);
         return toTeamResponse(team);
