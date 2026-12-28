@@ -59,6 +59,11 @@ public class JoinRequestService {
         }
         loginRateLimiter.recordFailure(rateKey, clientIp);
 
+        if (request.role() != RoleName.EMPLOYEE) {
+            throw new BadRequestException(
+                    "Only Employee accounts can be requested. Manager and Admin accounts can only be created by an administrator.");
+        }
+
         String email = request.email().trim().toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(email)
                 || joinRequestRepository.existsByEmailIgnoreCaseAndStatus(email, JoinRequestStatus.PENDING)) {

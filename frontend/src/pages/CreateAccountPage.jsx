@@ -8,7 +8,6 @@ export default function CreateAccountPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('EMPLOYEE');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -40,7 +39,7 @@ export default function CreateAccountPage() {
         name: trimmedName,
         email: trimmedEmail,
         password,
-        role,
+        role: 'EMPLOYEE',
       });
       setSuccessMessage(
         res?.message || 'If your account request is eligible, it has been submitted for review.'
@@ -48,7 +47,6 @@ export default function CreateAccountPage() {
       setName('');
       setEmail('');
       setPassword('');
-      setRole('EMPLOYEE');
     } catch (err) {
       setError(err.message || 'Unable to submit your account request.');
     } finally {
@@ -168,20 +166,8 @@ export default function CreateAccountPage() {
               </div>
             </div>
 
-            <div>
-              <label htmlFor="req-role" className="block text-sm font-medium text-[var(--ws-text)] mb-1.5">
-                Requested Role
-              </label>
-              <select
-                id="req-role"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="w-full min-h-[44px] rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#1E293B] focus:border-[#26344B] focus:bg-white focus:outline-none transition-colors"
-              >
-                <option value="EMPLOYEE">Employee</option>
-                <option value="MANAGER">Manager</option>
-                <option value="ADMIN">Admin</option>
-              </select>
+            <div className="rounded-lg border border-slate-200 dark:border-[var(--ws-border)] bg-[#F8FAFC] dark:bg-[var(--ws-raised)] px-3.5 py-2.5 text-xs text-[var(--ws-muted)]">
+              Account type: <strong className="text-[var(--ws-text)]">Employee</strong>. Manager and Admin accounts can only be created by an administrator.
             </div>
 
             <button

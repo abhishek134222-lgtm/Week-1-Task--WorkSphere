@@ -1126,7 +1126,20 @@ class ApiHardeningIntegrationTest {
     void joinRequestWorkflowPermissionsRateLimitAndSingleDecisionAreEnforced() throws Exception {
         String managerToken = jwtService.generateToken(manager);
 
-        // Public submission for Employee & Manager requests
+        // Public submission for MANAGER or ADMIN returns 400
+        mockMvc.perform(post("/api/join-requests")
+                        .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"New Mgr\",\"email\":\"newmgr@test.local\",\"password\":\"SecretPass1!\",\"role\":\"MANAGER\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/join-requests")
+                        .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"New Adm\",\"email\":\"newadm@test.local\",\"password\":\"SecretPass1!\",\"role\":\"ADMIN\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Public submission for Employee succeeds
         mockMvc.perform(post("/api/join-requests")
                         .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
@@ -1142,19 +1155,13 @@ class ApiHardeningIntegrationTest {
                 .andExpect(status().isAccepted());
         org.junit.jupiter.api.Assertions.assertEquals(1, joinRequestRepository.countByStatus(JoinRequestStatus.PENDING));
 
-        mockMvc.perform(post("/api/join-requests")
-                        .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"New Mgr\",\"email\":\"newmgr@test.local\",\"password\":\"SecretPass1!\",\"role\":\"MANAGER\"}"))
-                .andExpect(status().isAccepted());
-
         // Pending user cannot log in
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"newemp@test.local\",\"password\":\"SecretPass1!\"}"))
                 .andExpect(status().isUnauthorized());
 
-        // Manager sees only EMPLOYEE pending count (1) and list (1), Admin sees 2
+        // Manager and Admin both see 1 pending EMPLOYEE request
         mockMvc.perform(get("/api/join-requests/pending-count")
                         .header("Authorization", "Bearer " + managerToken))
                 .andExpect(status().isOk())
@@ -1163,30 +1170,9 @@ class ApiHardeningIntegrationTest {
         mockMvc.perform(get("/api/join-requests/pending-count")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.count").value(2));
+                .andExpect(jsonPath("$.count").value(1));
 
         JoinRequest empReq = joinRequestRepository.findByRequestedRoleOrderByCreatedAtDesc(RoleName.EMPLOYEE).getFirst();
-        JoinRequest mgrReq = joinRequestRepository.findByRequestedRoleOrderByCreatedAtDesc(RoleName.MANAGER).getFirst();
-
-        // Manager cannot approve or reject MANAGER request (403)
-        mockMvc.perform(post("/api/join-requests/" + mgrReq.getId() + "/approve")
-                        .header("Authorization", "Bearer " + managerToken))
-                .andExpect(status().isForbidden());
-
-        // Admin approving MANAGER request without password returns 400
-        mockMvc.perform(post("/api/join-requests/" + mgrReq.getId() + "/approve")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest());
-
-        // Admin approving MANAGER request with password succeeds
-        mockMvc.perform(post("/api/join-requests/" + mgrReq.getId() + "/approve")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("APPROVED"));
 
         // Manager approves EMPLOYEE request -> first decision is final (second fails with 409)
         mockMvc.perform(post("/api/join-requests/" + empReq.getId() + "/approve")
@@ -1205,14 +1191,20 @@ class ApiHardeningIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").exists());
 
-        // IP rate limiting: 2 more requests from 10.0.0.50 (total 5) succeed, 6th returns 429
-        for (int i = 0; i < 2; i++) {
-            mockMvc.perform(post("/api/join-requests")
-                            .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"name\":\"Rate Test\",\"email\":\"rate" + i + "@test.local\",\"password\":\"SecretPass1!\",\"role\":\"EMPLOYEE\"}"))
-                    .andExpect(status().isAccepted());
-        }
+        // Admin can still create Manager and Admin accounts directly
+        mockMvc.perform(post("/api/users")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Admin Created Mgr\",\"email\":\"admincreatedmgr@test.local\",\"password\":\"SecretPass1!\",\"role\":\"MANAGER\",\"active\":true}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("MANAGER"));
+
+        // IP rate limiting: 1 more request from 10.0.0.50 (total 5) succeeds, 6th returns 429
+        mockMvc.perform(post("/api/join-requests")
+                        .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Rate Test\",\"email\":\"rate0@test.local\",\"password\":\"SecretPass1!\",\"role\":\"EMPLOYEE\"}"))
+                .andExpect(status().isAccepted());
         mockMvc.perform(post("/api/join-requests")
                         .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
