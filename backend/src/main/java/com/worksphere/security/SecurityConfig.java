@@ -55,6 +55,7 @@ public class SecurityConfig {
                                         "You do not have permission to perform this action.")))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login", "/api/health", "/error").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/join-requests").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .anyRequest().authenticated()
                 )

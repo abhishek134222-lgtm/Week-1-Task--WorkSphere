@@ -36,9 +36,9 @@ public class UserController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
-    public List<UserResponse> getAll() {
-        return userService.findAll();
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<UserResponse> getAll(@AuthenticationPrincipal UserDetails principal) {
+        return userService.findAllForUser(principal.getUsername());
     }
 
     @GetMapping("/assignees")
@@ -54,16 +54,20 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public UserResponse getById(@PathVariable Long id) {
-        return userService.findById(id);
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public UserResponse getById(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails principal) {
+        return userService.findByIdForUser(id, principal.getUsername());
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('ADMIN')")
-    public UserResponse create(@Valid @RequestBody CreateUserRequest request) {
-        return userService.create(request);
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public UserResponse create(
+            @Valid @RequestBody CreateUserRequest request,
+            @AuthenticationPrincipal UserDetails principal) {
+        return userService.create(request, principal.getUsername());
     }
 
     @PutMapping("/{id}")
@@ -86,7 +90,7 @@ public class UserController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public void delete(
             @PathVariable Long id,
             @Valid @RequestBody DeleteUserRequest request,

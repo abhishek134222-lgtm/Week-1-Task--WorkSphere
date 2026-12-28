@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.worksphere.model.JoinRequest;
+import com.worksphere.model.JoinRequestStatus;
 import com.worksphere.model.Kudos;
 import com.worksphere.model.Project;
 import com.worksphere.model.ProjectStatus;
@@ -18,6 +20,7 @@ import com.worksphere.model.TaskStatus;
 import com.worksphere.model.Team;
 import com.worksphere.model.TeamMember;
 import com.worksphere.model.User;
+import com.worksphere.repository.JoinRequestRepository;
 import com.worksphere.repository.KudosRepository;
 import com.worksphere.repository.ProjectRepository;
 import com.worksphere.repository.RoleRepository;
@@ -68,6 +71,9 @@ class ApiHardeningIntegrationTest {
 
     @Autowired
     private KudosRepository kudosRepository;
+
+    @Autowired
+    private JoinRequestRepository joinRequestRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -1039,6 +1045,179 @@ class ApiHardeningIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"Overdue Task Bad\",\"priority\":\"HIGH\",\"dueDate\":\"" + yesterday + "\",\"projectId\":" + project1.getId() + "}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void managerUserAndTeamPermissionsAreEnforced() throws Exception {
+        String managerToken = jwtService.generateToken(manager);
+        Role managerRole = roleRepository.findByName(RoleName.MANAGER).orElseThrow();
+        Role employeeRole = roleRepository.findByName(RoleName.EMPLOYEE).orElseThrow();
+        User otherManager = createUser("Other Mgr", "othermgr2@test.local", "SecretPass1!", managerRole, true);
+        User otherTeamEmp = createUser("Other Team Emp", "otherteamemp@test.local", "SecretPass1!", employeeRole, true);
+        Team otherTeam = new Team();
+        otherTeam.setName("Other Manager Team");
+        otherTeam.setManager(otherManager);
+        otherTeam = teamRepository.save(otherTeam);
+        teamMemberRepository.save(new TeamMember(otherTeam, otherTeamEmp));
+
+        // Manager lists users -> sees only EMPLOYEEs
+        mockMvc.perform(get("/api/users")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.role=='ADMIN')]").isEmpty())
+                .andExpect(jsonPath("$[?(@.role=='MANAGER')]").isEmpty());
+
+        // Manager cannot view or edit Manager/Admin or change roles
+        mockMvc.perform(get("/api/users/" + admin.getId())
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/users/" + activeEmployee.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"X\",\"email\":\"x@test.local\",\"role\":\"MANAGER\",\"active\":true}"))
+                .andExpect(status().isForbidden());
+
+        // Manager can create EMPLOYEE, cannot create MANAGER/ADMIN
+        mockMvc.perform(post("/api/users")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Mgr Created Emp\",\"email\":\"mgrcreated@test.local\",\"password\":\"SecretPass1!\",\"role\":\"EMPLOYEE\",\"active\":true}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("EMPLOYEE"));
+
+        mockMvc.perform(post("/api/users")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Bad Mgr\",\"email\":\"badmgr@test.local\",\"password\":\"SecretPass1!\",\"role\":\"MANAGER\",\"active\":true}"))
+                .andExpect(status().isForbidden());
+
+        // Manager cannot delete employee in another manager's team (403)
+        mockMvc.perform(delete("/api/users/" + otherTeamEmp.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isForbidden());
+
+        // Manager can delete a clean employee with own password (204)
+        User cleanEmp = createUser("Clean Emp", "cleanemp@test.local", "SecretPass1!", employeeRole, true);
+        mockMvc.perform(delete("/api/users/" + cleanEmp.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isNoContent());
+
+        // Manager can create team with themselves as manager, not another manager
+        mockMvc.perform(post("/api/teams")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Mgr Own Team\",\"managerId\":" + manager.getId() + ",\"memberIds\":[" + activeEmployee.getId() + "]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.managerId").value(manager.getId()));
+
+        mockMvc.perform(post("/api/teams")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Mgr Stolen Team\",\"managerId\":" + otherManager.getId() + ",\"memberIds\":[]}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void joinRequestWorkflowPermissionsRateLimitAndSingleDecisionAreEnforced() throws Exception {
+        String managerToken = jwtService.generateToken(manager);
+
+        // Public submission for Employee & Manager requests
+        mockMvc.perform(post("/api/join-requests")
+                        .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"New Emp\",\"email\":\"newemp@test.local\",\"password\":\"SecretPass1!\",\"role\":\"EMPLOYEE\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.message").exists());
+
+        // Duplicate pending request returns same message and does not create a second row
+        mockMvc.perform(post("/api/join-requests")
+                        .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"New Emp\",\"email\":\"newemp@test.local\",\"password\":\"SecretPass1!\",\"role\":\"EMPLOYEE\"}"))
+                .andExpect(status().isAccepted());
+        org.junit.jupiter.api.Assertions.assertEquals(1, joinRequestRepository.countByStatus(JoinRequestStatus.PENDING));
+
+        mockMvc.perform(post("/api/join-requests")
+                        .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"New Mgr\",\"email\":\"newmgr@test.local\",\"password\":\"SecretPass1!\",\"role\":\"MANAGER\"}"))
+                .andExpect(status().isAccepted());
+
+        // Pending user cannot log in
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"newemp@test.local\",\"password\":\"SecretPass1!\"}"))
+                .andExpect(status().isUnauthorized());
+
+        // Manager sees only EMPLOYEE pending count (1) and list (1), Admin sees 2
+        mockMvc.perform(get("/api/join-requests/pending-count")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(1));
+
+        mockMvc.perform(get("/api/join-requests/pending-count")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(2));
+
+        JoinRequest empReq = joinRequestRepository.findByRequestedRoleOrderByCreatedAtDesc(RoleName.EMPLOYEE).getFirst();
+        JoinRequest mgrReq = joinRequestRepository.findByRequestedRoleOrderByCreatedAtDesc(RoleName.MANAGER).getFirst();
+
+        // Manager cannot approve or reject MANAGER request (403)
+        mockMvc.perform(post("/api/join-requests/" + mgrReq.getId() + "/approve")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isForbidden());
+
+        // Admin approving MANAGER request without password returns 400
+        mockMvc.perform(post("/api/join-requests/" + mgrReq.getId() + "/approve")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+
+        // Admin approving MANAGER request with password succeeds
+        mockMvc.perform(post("/api/join-requests/" + mgrReq.getId() + "/approve")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        // Manager approves EMPLOYEE request -> first decision is final (second fails with 409)
+        mockMvc.perform(post("/api/join-requests/" + empReq.getId() + "/approve")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        mockMvc.perform(post("/api/join-requests/" + empReq.getId() + "/reject")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isConflict());
+
+        // Approved user can now log in
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"newemp@test.local\",\"password\":\"SecretPass1!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").exists());
+
+        // IP rate limiting: 2 more requests from 10.0.0.50 (total 5) succeed, 6th returns 429
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/join-requests")
+                            .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Rate Test\",\"email\":\"rate" + i + "@test.local\",\"password\":\"SecretPass1!\",\"role\":\"EMPLOYEE\"}"))
+                    .andExpect(status().isAccepted());
+        }
+        mockMvc.perform(post("/api/join-requests")
+                        .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Blocked\",\"email\":\"blocked@test.local\",\"password\":\"SecretPass1!\",\"role\":\"EMPLOYEE\"}"))
+                .andExpect(status().isTooManyRequests());
     }
 
     private User createUser(String name, String email, String rawPassword, Role role, boolean active) {

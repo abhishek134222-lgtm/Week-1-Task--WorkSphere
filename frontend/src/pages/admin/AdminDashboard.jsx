@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import StatCard from '../../components/ui/StatCard';
 import Modal from '../../components/ui/Modal';
+import JoinRequestsSection from '../shared/JoinRequestsSection';
 import {
   EmptyState,
   ErrorBanner,
@@ -28,6 +29,7 @@ function formatRole(role) {
 
 export default function AdminDashboard({ usersOnly = false }) {
   const { user: currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'ADMIN';
   const toast = useToast();
   const [summary, setSummary] = useState(null);
   const [users, setUsers] = useState([]);
@@ -304,17 +306,19 @@ export default function AdminDashboard({ usersOnly = false }) {
             />
           </div>
 
-          <select
-            aria-label="Filter by role"
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#1E293B]"
-          >
-            <option value="ALL">All Roles</option>
-            <option value="ADMIN">Admin</option>
-            <option value="MANAGER">Manager</option>
-            <option value="EMPLOYEE">Employee</option>
-          </select>
+          {isAdmin && (
+            <select
+              aria-label="Filter by role"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#1E293B]"
+            >
+              <option value="ALL">All Roles</option>
+              <option value="ADMIN">Admin</option>
+              <option value="MANAGER">Manager</option>
+              <option value="EMPLOYEE">Employee</option>
+            </select>
+          )}
 
           <select
             aria-label="Filter by status"
@@ -444,20 +448,24 @@ export default function AdminDashboard({ usersOnly = false }) {
                         </td>
                         <td className="py-4 px-5 whitespace-nowrap">
                           <div className="flex items-center gap-4">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(u)}
-                              className="text-sm font-medium text-[#1E293B] hover:text-[#26344B] hover:underline cursor-pointer"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleStatus(u)}
-                              className="text-xs font-medium text-slate-500 hover:text-[#1E293B] cursor-pointer"
-                            >
-                              {u.active ? 'Deactivate' : 'Activate'}
-                            </button>
+                            {isAdmin && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(u)}
+                                  className="text-sm font-medium text-[#1E293B] hover:text-[#26344B] hover:underline cursor-pointer"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleStatus(u)}
+                                  className="text-xs font-medium text-slate-500 hover:text-[#1E293B] cursor-pointer"
+                                >
+                                  {u.active ? 'Deactivate' : 'Activate'}
+                                </button>
+                              </>
+                            )}
                             {u.id !== currentUser?.id && (
                               <button
                                 type="button"
@@ -478,6 +486,8 @@ export default function AdminDashboard({ usersOnly = false }) {
           </>
         )}
       </section>
+
+      <JoinRequestsSection onApproved={() => loadData({ silent: true })} />
 
       <Modal
         open={modalOpen}
@@ -550,12 +560,13 @@ export default function AdminDashboard({ usersOnly = false }) {
               </label>
               <select
                 id="user-role"
-                value={form.role}
+                value={isAdmin ? form.role : 'EMPLOYEE'}
+                disabled={!isAdmin}
                 onChange={(e) => setForm({ ...form, role: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
+                className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none disabled:opacity-60"
               >
-                <option value="ADMIN">Admin</option>
-                <option value="MANAGER">Manager</option>
+                {isAdmin && <option value="ADMIN">Admin</option>}
+                {isAdmin && <option value="MANAGER">Manager</option>}
                 <option value="EMPLOYEE">Employee</option>
               </select>
             </div>

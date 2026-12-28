@@ -128,7 +128,7 @@ export default function TeamsView() {
   function openCreate() {
     setEditingTeam(null);
     setName('');
-    setManagerId(managers[0]?.id ? String(managers[0].id) : '');
+    setManagerId(isAdmin ? (managers[0]?.id ? String(managers[0].id) : '') : String(currentUser?.id || ''));
     setMemberIds([]);
     setFormError('');
     setModalOpen(true);
@@ -193,7 +193,7 @@ export default function TeamsView() {
             refreshing={refreshing}
             onRefresh={() => loadData({ silent: true })}
           />
-          {isAdmin && (
+          {canManage && (
             <button
               type="button"
               onClick={openCreate}

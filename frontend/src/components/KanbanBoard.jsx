@@ -256,7 +256,7 @@ export default function KanbanBoard({
                       draggable={isAssignee}
                       onDragStart={(e) => handleDragStart(e, task)}
                       onClick={() => onSelectTask && onSelectTask(task)}
-                      className={`bg-[var(--ws-surface)] rounded-lg border p-4 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-colors cursor-pointer ${
+                      className={`bg-[var(--ws-surface)] rounded-lg border p-4 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-sm cursor-pointer ${
                         overdue
                           ? 'border-red-300 dark:border-red-700/80 ring-1 ring-red-100 dark:ring-red-900/40'
                           : 'border-slate-200/90 dark:border-[var(--ws-border)]'

@@ -76,6 +76,18 @@ export const authApi = {
   updateProfile: (payload) => request('/api/auth/profile', { method: 'PUT', body: JSON.stringify(payload) }),
 };
 
+export const joinRequestsApi = {
+  submit: (payload) => request('/api/join-requests', { method: 'POST', body: JSON.stringify(payload) }),
+  list: () => request('/api/join-requests'),
+  pendingCount: () => request('/api/join-requests/pending-count'),
+  approve: (id, currentPassword) =>
+    request(`/api/join-requests/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(currentPassword ? { currentPassword } : {}),
+    }),
+  reject: (id) => request(`/api/join-requests/${id}/reject`, { method: 'POST' }),
+};
+
 export const dashboardApi = {
   summary: () => request('/api/dashboard/summary'),
 };

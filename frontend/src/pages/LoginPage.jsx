@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
@@ -44,7 +44,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--ws-page)] lg:bg-[var(--ws-surface)]">
       {/* Desktop brand panel */}
-      <div className="hidden lg:flex lg:w-[42%] bg-[#26344B] dark:bg-[#0f172a] dark:border-r dark:border-[var(--ws-border)] text-white px-14 py-12 flex-col justify-center">
+      <div className="hidden lg:flex lg:w-[42%] ws-brand-panel bg-[#26344B] dark:bg-[#0f172a] dark:border-r dark:border-[var(--ws-border)] text-white px-14 py-12 flex-col justify-center">
         <div className="max-w-sm">
           <Logo size={48} inverted className="mb-7" />
           <h1 className="text-5xl font-bold tracking-tight mb-4 text-white">WorkSphere</h1>
@@ -56,7 +56,7 @@ export default function LoginPage() {
 
       {/* Centred card on mobile/tablet, seamless form panel on desktop */}
       <div className="flex-1 flex items-center justify-center px-4 py-10 sm:px-12 bg-[var(--ws-page)] lg:bg-[var(--ws-surface)]">
-        <div className="w-full max-w-md bg-[var(--ws-surface)] rounded-2xl border border-[var(--ws-border)] shadow-sm p-6 sm:p-8 lg:bg-transparent lg:border-0 lg:shadow-none lg:p-0">
+        <div className="ws-page-enter w-full max-w-md bg-[var(--ws-surface)] rounded-2xl border border-[var(--ws-border)] shadow-sm p-6 sm:p-8 lg:bg-transparent lg:border-0 lg:shadow-none lg:p-0">
           <div className="flex items-center gap-3 mb-6 lg:hidden">
             <Logo size={36} />
             <span className="text-lg font-bold text-[var(--ws-text)] tracking-tight">WorkSphere</span>
@@ -144,6 +144,16 @@ export default function LoginPage() {
               {!submitting && <ArrowRight className="h-4 w-4" />}
             </button>
           </form>
+
+          <div className="mt-6 pt-5 border-t border-[var(--ws-border)] text-center text-sm text-[var(--ws-muted)]">
+            Need workspace access?{' '}
+            <Link
+              to="/create-account"
+              className="font-medium text-[#26344B] dark:text-blue-400 hover:underline"
+            >
+              Create account
+            </Link>
+          </div>
         </div>
       </div>
     </div>

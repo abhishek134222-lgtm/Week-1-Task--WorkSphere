@@ -17,6 +17,7 @@ import StartupSplash from './components/StartupSplash';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppLayout from './components/AppLayout';
 import LoginPage from './pages/LoginPage';
+import CreateAccountPage from './pages/CreateAccountPage';
 import NotFoundPage from './pages/NotFoundPage';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import ManagerDashboard from './pages/manager/ManagerDashboard';
@@ -40,6 +41,7 @@ const MANAGER_NAV = [
   { to: '/manager', label: 'Dashboard', icon: LayoutGrid, end: true },
   { to: '/manager/projects', label: 'Projects', icon: Folder },
   { to: '/manager/team', label: 'Team', icon: UsersRound },
+  { to: '/manager/users', label: 'Users', icon: Users },
   { to: '/manager/tasks', label: 'Tasks', icon: CheckSquare },
   { to: '/manager/history', label: 'History', icon: History },
   { to: '/manager/reports', label: 'Reports', icon: BarChart3 },
@@ -60,6 +62,7 @@ function DocumentTitleUpdater() {
   useEffect(() => {
     const titles = {
       '/login': 'Sign In · WorkSphere',
+      '/create-account': 'Create Account · WorkSphere',
       '/admin': 'Admin Dashboard · WorkSphere',
       '/admin/users': 'Users · WorkSphere',
       '/admin/teams': 'Teams · WorkSphere',
@@ -69,6 +72,7 @@ function DocumentTitleUpdater() {
       '/manager': 'Manager Dashboard · WorkSphere',
       '/manager/projects': 'Projects · WorkSphere',
       '/manager/team': 'Team · WorkSphere',
+      '/manager/users': 'Users · WorkSphere',
       '/manager/tasks': 'Tasks · WorkSphere',
       '/manager/history': 'History · WorkSphere',
       '/manager/reports': 'Reports · WorkSphere',
@@ -102,6 +106,7 @@ export default function App() {
               <DocumentTitleUpdater />
               <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/create-account" element={<CreateAccountPage />} />
           <Route path="/" element={<RootRedirect />} />
 
           {/* Admin routes */}
@@ -193,6 +198,16 @@ export default function App() {
               <ProtectedRoute allowedRoles={['MANAGER']}>
                 <AppLayout navItems={MANAGER_NAV}>
                   <TeamsView />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/manager/users"
+            element={
+              <ProtectedRoute allowedRoles={['MANAGER']}>
+                <AppLayout navItems={MANAGER_NAV}>
+                  <AdminDashboard usersOnly />
                 </AppLayout>
               </ProtectedRoute>
             }

@@ -7,10 +7,12 @@ const TONE_MAP = {
 
 export default function StatCard({ label, value, icon: Icon, tone = 'slate' }) {
   return (
-    <div className="bg-[var(--ws-surface)] rounded-xl border border-[var(--ws-border)] shadow-xs px-4 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-3">
+    <div className="ws-card-stagger bg-[var(--ws-surface)] rounded-xl border border-[var(--ws-border)] shadow-xs px-4 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-3 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-sm">
       <div className="min-w-0">
         <p className="text-xs sm:text-sm font-medium text-[var(--ws-muted)] mb-1 truncate">{label}</p>
-        <p className="text-2xl sm:text-3xl font-bold text-[var(--ws-text)] tracking-tight">{value}</p>
+        <p className="text-2xl sm:text-3xl font-bold text-[var(--ws-text)] tracking-tight tabular-nums">
+          {value}
+        </p>
       </div>
       {Icon && (
         <div

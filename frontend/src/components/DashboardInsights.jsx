@@ -100,7 +100,10 @@ export function TaskDistributionCharts({ tasks }) {
                 </span>
               </div>
               <div className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div className={`h-full rounded-full ${item.barClass}`} style={{ width: `${pct}%` }} />
+                <div
+                  className={`h-full rounded-full ws-bar-grow transition-[width] duration-300 ${item.barClass}`}
+                  style={{ width: `${pct}%` }}
+                />
               </div>
             </div>
           );
