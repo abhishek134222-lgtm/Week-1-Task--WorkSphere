@@ -1,8 +1,10 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import {
   BarChart3,
   CheckSquare,
   Folder,
+  History,
   LayoutGrid,
   User,
   Users,
@@ -23,6 +25,7 @@ import TeamsView from './pages/shared/TeamsView';
 import ProjectsView from './pages/shared/ProjectsView';
 import ReportsView from './pages/shared/ReportsView';
 import ProfileView from './pages/employee/ProfileView';
+import TaskHistoryPage from './pages/shared/TaskHistoryPage';
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutGrid, end: true },
@@ -38,6 +41,7 @@ const MANAGER_NAV = [
   { to: '/manager/projects', label: 'Projects', icon: Folder },
   { to: '/manager/team', label: 'Team', icon: UsersRound },
   { to: '/manager/tasks', label: 'Tasks', icon: CheckSquare },
+  { to: '/manager/history', label: 'History', icon: History },
   { to: '/manager/reports', label: 'Reports', icon: BarChart3 },
   { to: '/manager/profile', label: 'Profile', icon: User },
 ];
@@ -45,9 +49,41 @@ const MANAGER_NAV = [
 const EMPLOYEE_NAV = [
   { to: '/employee', label: 'Dashboard', icon: LayoutGrid, end: true },
   { to: '/employee/tasks', label: 'My Tasks', icon: CheckSquare },
+  { to: '/employee/history', label: 'History', icon: History },
   { to: '/employee/projects', label: 'Projects', icon: Folder },
   { to: '/employee/profile', label: 'Profile', icon: User },
 ];
+
+function DocumentTitleUpdater() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const titles = {
+      '/login': 'Sign In · WorkSphere',
+      '/admin': 'Admin Dashboard · WorkSphere',
+      '/admin/users': 'Users · WorkSphere',
+      '/admin/teams': 'Teams · WorkSphere',
+      '/admin/projects': 'Projects · WorkSphere',
+      '/admin/reports': 'Reports · WorkSphere',
+      '/admin/profile': 'Profile · WorkSphere',
+      '/manager': 'Manager Dashboard · WorkSphere',
+      '/manager/projects': 'Projects · WorkSphere',
+      '/manager/team': 'Team · WorkSphere',
+      '/manager/tasks': 'Tasks · WorkSphere',
+      '/manager/history': 'History · WorkSphere',
+      '/manager/reports': 'Reports · WorkSphere',
+      '/manager/profile': 'Profile · WorkSphere',
+      '/employee': 'Dashboard · WorkSphere',
+      '/employee/tasks': 'My Tasks · WorkSphere',
+      '/employee/history': 'History · WorkSphere',
+      '/employee/projects': 'Projects · WorkSphere',
+      '/employee/profile': 'Profile · WorkSphere',
+    };
+    document.title = titles[pathname] || 'WorkSphere';
+  }, [pathname]);
+
+  return null;
+}
 
 function RootRedirect() {
   const { user, loading } = useAuth();
@@ -63,6 +99,7 @@ export default function App() {
         <StartupSplash>
           <AuthProvider>
             <BrowserRouter>
+              <DocumentTitleUpdater />
               <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<RootRedirect />} />
@@ -171,6 +208,16 @@ export default function App() {
             }
           />
           <Route
+            path="/manager/history"
+            element={
+              <ProtectedRoute allowedRoles={['MANAGER']}>
+                <AppLayout navItems={MANAGER_NAV}>
+                  <TaskHistoryPage />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/manager/reports"
             element={
               <ProtectedRoute allowedRoles={['MANAGER']}>
@@ -208,6 +255,16 @@ export default function App() {
               <ProtectedRoute allowedRoles={['EMPLOYEE']}>
                 <AppLayout navItems={EMPLOYEE_NAV}>
                   <EmployeeDashboard tasksOnly />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/employee/history"
+            element={
+              <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+                <AppLayout navItems={EMPLOYEE_NAV}>
+                  <TaskHistoryPage />
                 </AppLayout>
               </ProtectedRoute>
             }

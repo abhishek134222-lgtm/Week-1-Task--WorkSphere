@@ -21,6 +21,7 @@ import com.worksphere.model.RoleName;
 import com.worksphere.model.Team;
 import com.worksphere.model.TeamMember;
 import com.worksphere.model.User;
+import com.worksphere.repository.KudosRepository;
 import com.worksphere.repository.ProjectRepository;
 import com.worksphere.repository.ProjectTaskCounts;
 import com.worksphere.repository.TaskRepository;
@@ -32,16 +33,19 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final TeamMemberRepository teamMemberRepository;
     private final TaskRepository taskRepository;
+    private final KudosRepository kudosRepository;
     private final TeamService teamService;
 
     public ProjectService(
             ProjectRepository projectRepository,
             TeamMemberRepository teamMemberRepository,
             TaskRepository taskRepository,
+            KudosRepository kudosRepository,
             TeamService teamService) {
         this.projectRepository = projectRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.taskRepository = taskRepository;
+        this.kudosRepository = kudosRepository;
         this.teamService = teamService;
     }
 
@@ -119,6 +123,7 @@ public class ProjectService {
     public void delete(Long id, User currentUser) {
         Project project = getEntityById(id);
         verifyProjectWriteAccess(project.getTeam(), currentUser);
+        kudosRepository.deleteByTask_Project_Id(id);
         taskRepository.findByProject_IdOrderByIdAsc(id).forEach(taskRepository::delete);
         projectRepository.delete(project);
     }

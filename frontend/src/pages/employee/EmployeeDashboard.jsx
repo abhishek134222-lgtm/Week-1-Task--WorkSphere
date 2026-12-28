@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Calendar, CheckCircle2, ClipboardList, Clock, User } from 'lucide-react';
-import { dashboardApi, tasksApi } from '../../api/client';
+import { useEffect, useMemo, useState } from 'react';
+import { Award, Calendar, CheckCircle2, ClipboardList, Clock, Sparkles, User } from 'lucide-react';
+import { dashboardApi, kudosApi, tasksApi } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import StatCard from '../../components/ui/StatCard';
@@ -13,13 +13,45 @@ import {
   SkeletonBoard,
   SkeletonCards,
 } from '../../components/ui/StateBlocks';
-import { DueThisWeekList, TaskDistributionCharts } from '../../components/DashboardInsights';
+import { DueThisWeekList, TaskDistributionCharts, isTaskOverdue } from '../../components/DashboardInsights';
+
+const PRIORITY_ORDER = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+
+function pickNextTask(tasks) {
+  const open = tasks.filter((t) => t.status !== 'DONE');
+  if (open.length === 0) return null;
+
+  const sorted = [...open].sort((a, b) => {
+    const aOver = isTaskOverdue(a);
+    const bOver = isTaskOverdue(b);
+    if (aOver !== bOver) return aOver ? -1 : 1;
+
+    if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) {
+      return a.dueDate.localeCompare(b.dueDate);
+    }
+    if (Boolean(a.dueDate) !== Boolean(b.dueDate)) {
+      return a.dueDate ? -1 : 1;
+    }
+
+    return (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9);
+  });
+
+  const chosen = sorted[0];
+  let reason = `${chosen.priority} priority`;
+  if (isTaskOverdue(chosen)) {
+    reason = `Overdue (was due ${chosen.dueDate})`;
+  } else if (chosen.dueDate) {
+    reason = `Nearest due date (${chosen.dueDate})`;
+  }
+  return { task: chosen, reason };
+}
 
 export default function EmployeeDashboard({ tasksOnly = false }) {
   const { user: currentUser } = useAuth();
   const toast = useToast();
   const [summary, setSummary] = useState(null);
   const [tasks, setTasks] = useState([]);
+  const [kudos, setKudos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -34,12 +66,14 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
     }
     setError('');
     try {
-      const [summaryData, tasksData] = await Promise.all([
+      const [summaryData, tasksData, kudosData] = await Promise.all([
         tasksOnly ? Promise.resolve(null) : dashboardApi.summary(),
         tasksApi.list(),
+        tasksOnly ? Promise.resolve([]) : kudosApi.received().catch(() => []),
       ]);
       setSummary(summaryData);
       setTasks(tasksData);
+      setKudos(kudosData);
       setLastUpdated(new Date());
     } catch (err) {
       const msg = err.message || 'Failed to load your tasks.';
@@ -96,6 +130,18 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
 
   const completedCount = tasks.filter((t) => t.status === 'DONE').length;
 
+  const nextTaskRecommendation = useMemo(() => pickNextTask(tasks), [tasks]);
+
+  const boardTasks = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setHours(0, 0, 0, 0);
+    cutoff.setDate(cutoff.getDate() - 7);
+    return tasks.filter((t) => {
+      if (t.status !== 'DONE' || !t.completedAt) return true;
+      return new Date(`${t.completedAt}T00:00:00`) >= cutoff;
+    });
+  }, [tasks]);
+
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -151,8 +197,57 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
 
       {!tasksOnly && !loading && (
         <div className="space-y-5">
+          {nextTaskRecommendation && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#26344B] dark:text-blue-300">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Next Task
+                </p>
+                <h3 className="text-base font-bold text-[#1E293B] truncate">
+                  {nextTaskRecommendation.task.title}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {nextTaskRecommendation.task.projectName} • Reason: {nextTaskRecommendation.reason}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedTask(nextTaskRecommendation.task)}
+                className="min-h-[44px] rounded-lg bg-[#26344B] hover:bg-[#1E293B] text-white text-xs font-medium px-4 py-2 cursor-pointer shrink-0"
+              >
+                Open Task
+              </button>
+            </div>
+          )}
+
           <TaskDistributionCharts tasks={tasks} />
-          <DueThisWeekList tasks={tasks} onSelectTask={setSelectedTask} />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <DueThisWeekList tasks={tasks} onSelectTask={setSelectedTask} />
+
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#1E293B]">Received Kudos</h3>
+                <Award className="h-4 w-4 text-amber-500" />
+              </div>
+              {kudos.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No kudos received yet. Completed tasks can receive recognition from your manager.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {kudos.slice(0, 5).map((k) => (
+                    <div key={k.id} className="py-2.5 space-y-1">
+                      <p className="text-sm text-[#1E293B]">“{k.message}”</p>
+                      <p className="text-xs text-slate-500">
+                        From {k.senderName} • {k.taskTitle} ({k.projectName})
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -167,15 +262,15 @@ export default function EmployeeDashboard({ tasksOnly = false }) {
 
         {loading ? (
           <SkeletonBoard />
-        ) : tasks.length === 0 ? (
+        ) : boardTasks.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
-            title="No assigned tasks"
-            description="Tasks assigned to you will appear here."
+            title="No active tasks"
+            description="Tasks assigned to you or completed within the last 7 days appear here."
           />
         ) : (
           <KanbanBoard
-            tasks={tasks}
+            tasks={boardTasks}
             onStatusChange={handleStatusChange}
             onSelectTask={setSelectedTask}
             canChangeStatus

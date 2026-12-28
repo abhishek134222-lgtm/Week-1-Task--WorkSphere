@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.worksphere.model.Kudos;
 import com.worksphere.model.Project;
 import com.worksphere.model.ProjectStatus;
 import com.worksphere.model.Role;
@@ -17,6 +18,7 @@ import com.worksphere.model.TaskStatus;
 import com.worksphere.model.Team;
 import com.worksphere.model.TeamMember;
 import com.worksphere.model.User;
+import com.worksphere.repository.KudosRepository;
 import com.worksphere.repository.ProjectRepository;
 import com.worksphere.repository.RoleRepository;
 import com.worksphere.repository.TaskRepository;
@@ -63,6 +65,9 @@ class ApiHardeningIntegrationTest {
 
     @Autowired
     private TaskRepository taskRepository;
+
+    @Autowired
+    private KudosRepository kudosRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -551,6 +556,250 @@ class ApiHardeningIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Active Emp\",\"currentPassword\":\"SecretPass1!\",\"newPassword\":\"1234567\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void taskHistoryFiltersSortsComputesTotalsAndEnforcesPermissions() throws Exception {
+        // Task 2 is DONE with dueDate +5d and completedAt today -> On time
+        // Create an older late task for activeEmployee
+        Task lateTask = new Task();
+        lateTask.setTitle("Late Completed Task");
+        lateTask.setStatus(TaskStatus.DONE);
+        lateTask.setPriority(TaskPriority.HIGH);
+        lateTask.setProject(project1);
+        lateTask.setAssignedTo(activeEmployee);
+        lateTask.setDueDate(LocalDate.now().minusDays(5));
+        lateTask.setCompletedAt(LocalDate.now().minusDays(2));
+        taskRepository.save(lateTask);
+
+        // Employee sees their own DONE tasks sorted newest first (Task 2 then Late Completed Task)
+        mockMvc.perform(get("/api/tasks/history")
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completed").value(2))
+                .andExpect(jsonPath("$.onTime").value(1))
+                .andExpect(jsonPath("$.late").value(1))
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].title").value("Task 2"))
+                .andExpect(jsonPath("$.content[1].title").value("Late Completed Task"));
+
+        // Search + date filter
+        mockMvc.perform(get("/api/tasks/history?search=Late&from=" + LocalDate.now().minusDays(3))
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completed").value(1))
+                .andExpect(jsonPath("$.late").value(1))
+                .andExpect(jsonPath("$.content[0].title").value("Late Completed Task"));
+
+        // Invalid range (from > to) returns 400
+        mockMvc.perform(get("/api/tasks/history?from=2026-12-10&to=2026-12-01")
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void assigneeWorkloadIncludesTasksAcrossAllProjectsAndComputesThresholds() throws Exception {
+        // Create another manager + project not owned by manager1, assign 3 overdue tasks to activeEmployee
+        Role managerRole = roleRepository.findByName(RoleName.MANAGER).orElseThrow();
+        User otherManager = createUser("Other Mgr", "othermgr@test.local", "SecretPass1!", managerRole, true);
+        Team otherTeam = new Team();
+        otherTeam.setName("Other Team");
+        otherTeam.setManager(otherManager);
+        otherTeam = teamRepository.save(otherTeam);
+        Project otherProject = createProject("Other Proj", otherTeam);
+
+        for (int i = 0; i < 3; i++) {
+            Task overdue = new Task();
+            overdue.setTitle("Cross-Project Overdue " + i);
+            overdue.setStatus(TaskStatus.TODO);
+            overdue.setPriority(TaskPriority.HIGH);
+            overdue.setProject(otherProject);
+            overdue.setAssignedTo(activeEmployee);
+            overdue.setDueDate(LocalDate.now().minusDays(2));
+            taskRepository.save(overdue);
+        }
+
+        // Manager token can see activeEmployee's total workload across all projects (1 from project1 + 3 overdue = 4 open, 3 overdue -> RED)
+        String managerToken = jwtService.generateToken(manager);
+        mockMvc.perform(get("/api/users/workload")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.userId==" + activeEmployee.getId() + ")].openTasks").value(4))
+                .andExpect(jsonPath("$[?(@.userId==" + activeEmployee.getId() + ")].overdueTasks").value(3))
+                .andExpect(jsonPath("$[?(@.userId==" + activeEmployee.getId() + ")].level").value("RED"));
+    }
+
+    @Test
+    void kudosAllowsOneMessagePerCompletedTaskInOwnProjectAndBlocksDuplicates() throws Exception {
+        String managerToken = jwtService.generateToken(manager);
+        // Find Task 2 (DONE, assigned to activeEmployee, in manager's project1)
+        Task doneTask = taskRepository.findByProject_IdOrderByIdAsc(project1.getId()).stream()
+                .filter(t -> t.getStatus() == TaskStatus.DONE)
+                .findFirst()
+                .orElseThrow();
+
+        // Employee cannot send kudos (403)
+        mockMvc.perform(post("/api/kudos")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":" + doneTask.getId() + ",\"message\":\"Nice!\"}"))
+                .andExpect(status().isForbidden());
+
+        // Blank or >200 char message returns 400
+        mockMvc.perform(post("/api/kudos")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":" + doneTask.getId() + ",\"message\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+
+        // Manager sends valid kudos
+        mockMvc.perform(post("/api/kudos")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":" + doneTask.getId() + ",\"message\":\"Great work delivering on time!\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.message").value("Great work delivering on time!"))
+                .andExpect(jsonPath("$.recipientId").value(activeEmployee.getId()));
+
+        // Duplicate kudos for same task returns 409
+        mockMvc.perform(post("/api/kudos")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":" + doneTask.getId() + ",\"message\":\"Second kudos\"}"))
+                .andExpect(status().isConflict());
+
+        // Employee sees received kudos
+        mockMvc.perform(get("/api/kudos/received")
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].message").value("Great work delivering on time!"));
+    }
+
+    @Test
+    void deletingTaskAndProjectWithKudosDeletesRelatedKudos() throws Exception {
+        String managerToken = jwtService.generateToken(manager);
+        Task doneTask = taskRepository.findByProject_IdOrderByIdAsc(project1.getId()).stream()
+                .filter(t -> t.getStatus() == TaskStatus.DONE)
+                .findFirst()
+                .orElseThrow();
+
+        mockMvc.perform(post("/api/kudos")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":" + doneTask.getId() + ",\"message\":\"Nice delivery!\"}"))
+                .andExpect(status().isCreated());
+
+        // Deleting task with kudos succeeds
+        mockMvc.perform(delete("/api/tasks/" + doneTask.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().is2xxSuccessful());
+
+        // Create another DONE task with kudos and delete the whole project
+        Task secondDone = new Task();
+        secondDone.setTitle("Project Kudos Task");
+        secondDone.setStatus(TaskStatus.DONE);
+        secondDone.setPriority(TaskPriority.MEDIUM);
+        secondDone.setProject(project1);
+        secondDone.setAssignedTo(activeEmployee);
+        secondDone.setCompletedAt(LocalDate.now());
+        secondDone = taskRepository.save(secondDone);
+
+        mockMvc.perform(post("/api/kudos")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":" + secondDone.getId() + ",\"message\":\"Great finish!\"}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(delete("/api/projects/" + project1.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().is2xxSuccessful());
+    }
+
+    @Test
+    void deletingUserWhoSentOrReceivedKudosReturnsConflict() throws Exception {
+        Role employeeRole = roleRepository.findByName(RoleName.EMPLOYEE).orElseThrow();
+        User senderOnly = createUser("Sender Only", "senderonly@test.local", "SecretPass1!", employeeRole, true);
+        User recipientOnly = createUser("Recipient Only", "recipientonly@test.local", "SecretPass1!", employeeRole, true);
+
+        Task doneTask = taskRepository.findByProject_IdOrderByIdAsc(project1.getId()).stream()
+                .filter(t -> t.getStatus() == TaskStatus.DONE)
+                .findFirst()
+                .orElseThrow();
+
+        Kudos kudos = new Kudos();
+        kudos.setTask(doneTask);
+        kudos.setSender(senderOnly);
+        kudos.setRecipient(recipientOnly);
+        kudos.setMessage("Well done!");
+        kudosRepository.save(kudos);
+
+        mockMvc.perform(delete("/api/users/" + senderOnly.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsStringIgnoringCase("deactivate")));
+
+        mockMvc.perform(delete("/api/users/" + recipientOnly.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsStringIgnoringCase("deactivate")));
+    }
+
+    @Test
+    void undatedCompletedTaskIsExcludedFromOnTimeAndLateCounts() throws Exception {
+        Task undatedDone = new Task();
+        undatedDone.setTitle("Undated Done Task");
+        undatedDone.setStatus(TaskStatus.DONE);
+        undatedDone.setPriority(TaskPriority.LOW);
+        undatedDone.setProject(project1);
+        undatedDone.setAssignedTo(activeEmployee);
+        undatedDone.setDueDate(null);
+        undatedDone.setCompletedAt(LocalDate.now());
+        taskRepository.save(undatedDone);
+
+        // Task 2 (with future dueDate) + undatedDone -> completed=2, onTime=1, late=0
+        mockMvc.perform(get("/api/tasks/history")
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completed").value(2))
+                .andExpect(jsonPath("$.onTime").value(1))
+                .andExpect(jsonPath("$.late").value(0));
+    }
+
+    @Test
+    void completedTaskCannotBeReassignedOrUnassignedButOtherFieldsCanBeEdited() throws Exception {
+        String managerToken = jwtService.generateToken(manager);
+        Task doneTask = taskRepository.findByProject_IdOrderByIdAsc(project1.getId()).stream()
+                .filter(t -> t.getStatus() == TaskStatus.DONE)
+                .findFirst()
+                .orElseThrow();
+
+        // Unassigning a DONE task returns 400
+        mockMvc.perform(put("/api/tasks/" + doneTask.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Done Task\",\"description\":\"Desc\",\"status\":\"DONE\",\"priority\":\"MEDIUM\",\"projectId\":" + project1.getId() + ",\"assignedToId\":null}"))
+                .andExpect(status().isBadRequest());
+
+        // Reassigning a DONE task to another user returns 400
+        mockMvc.perform(put("/api/tasks/" + doneTask.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Done Task\",\"description\":\"Desc\",\"status\":\"DONE\",\"priority\":\"MEDIUM\",\"projectId\":" + project1.getId() + ",\"assignedToId\":" + manager.getId() + "}"))
+                .andExpect(status().isBadRequest());
+
+        // Editing other fields while keeping the same assignee succeeds
+        mockMvc.perform(put("/api/tasks/" + doneTask.getId())
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Updated Done Title\",\"description\":\"Updated Desc\",\"status\":\"DONE\",\"priority\":\"HIGH\",\"projectId\":" + project1.getId() + ",\"assignedToId\":" + activeEmployee.getId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Updated Done Title"))
+                .andExpect(jsonPath("$.assignedToId").value(activeEmployee.getId()));
     }
 
     private User createUser(String name, String email, String rawPassword, Role role, boolean active) {

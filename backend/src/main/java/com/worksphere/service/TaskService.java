@@ -1,6 +1,9 @@
 package com.worksphere.service;
 
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -8,6 +11,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.worksphere.dto.PageResponse;
+import com.worksphere.dto.TaskHistoryResponse;
 import com.worksphere.dto.TaskRequest;
 import com.worksphere.dto.TaskResponse;
 import com.worksphere.exception.BadRequestException;
@@ -19,6 +23,7 @@ import com.worksphere.model.TaskPriority;
 import com.worksphere.model.TaskStatus;
 import com.worksphere.model.TeamMemberId;
 import com.worksphere.model.User;
+import com.worksphere.repository.KudosRepository;
 import com.worksphere.repository.ProjectRepository;
 import com.worksphere.repository.TaskRepository;
 import com.worksphere.repository.TeamMemberRepository;
@@ -29,6 +34,7 @@ public class TaskService {
     private final TaskRepository taskRepository;
     private final ProjectRepository projectRepository;
     private final TeamMemberRepository teamMemberRepository;
+    private final KudosRepository kudosRepository;
     private final ProjectService projectService;
     private final UserService userService;
 
@@ -36,11 +42,13 @@ public class TaskService {
             TaskRepository taskRepository,
             ProjectRepository projectRepository,
             TeamMemberRepository teamMemberRepository,
+            KudosRepository kudosRepository,
             ProjectService projectService,
             UserService userService) {
         this.taskRepository = taskRepository;
         this.projectRepository = projectRepository;
         this.teamMemberRepository = teamMemberRepository;
+        this.kudosRepository = kudosRepository;
         this.projectService = projectService;
         this.userService = userService;
     }
@@ -82,6 +90,79 @@ public class TaskService {
                             currentUser.getId(), pageable);
         };
         return PageResponse.from(taskPage.map(TaskService::toTaskResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public TaskHistoryResponse findHistoryForUser(
+            User currentUser,
+            int page,
+            int size,
+            String search,
+            Long projectId,
+            Long assigneeId,
+            LocalDate from,
+            LocalDate to) {
+        if (page < 0) {
+            throw new BadRequestException("Query parameter 'page' must be >= 0.");
+        }
+        if (size < 1 || size > 100) {
+            throw new BadRequestException("Query parameter 'size' must be between 1 and 100.");
+        }
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BadRequestException("'from' date must not be after 'to' date.");
+        }
+
+        List<Task> scoped = switch (currentUser.getRole().getName()) {
+            case ADMIN -> taskRepository.findAllByOrderByIdAsc();
+            case MANAGER -> taskRepository.findByProject_Team_Manager_IdOrderByDueDateAscIdAsc(currentUser.getId());
+            case EMPLOYEE -> taskRepository.findByAssignedTo_IdOrderByDueDateAscIdAsc(currentUser.getId());
+        };
+
+        String query = search == null ? "" : search.trim().toLowerCase();
+        Comparator<Task> newestFirst = Comparator
+                .comparing(Task::getCompletedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(Task::getId, Comparator.reverseOrder());
+
+        List<Task> filtered = scoped.stream()
+                .filter(t -> t.getStatus() == TaskStatus.DONE)
+                .filter(t -> projectId == null || t.getProject().getId().equals(projectId))
+                .filter(t -> assigneeId == null
+                        || (t.getAssignedTo() != null && t.getAssignedTo().getId().equals(assigneeId)))
+                .filter(t -> from == null
+                        || (t.getCompletedAt() != null && !t.getCompletedAt().isBefore(from)))
+                .filter(t -> to == null
+                        || (t.getCompletedAt() != null && !t.getCompletedAt().isAfter(to)))
+                .filter(t -> query.isEmpty()
+                        || t.getTitle().toLowerCase().contains(query)
+                        || (t.getDescription() != null && t.getDescription().toLowerCase().contains(query))
+                        || t.getProject().getName().toLowerCase().contains(query)
+                        || (t.getAssignedTo() != null
+                                && t.getAssignedTo().getName().toLowerCase().contains(query)))
+                .sorted(newestFirst)
+                .toList();
+
+        long completed = filtered.size();
+        long late = filtered.stream()
+                .filter(t -> t.getDueDate() != null
+                        && t.getCompletedAt() != null
+                        && t.getCompletedAt().isAfter(t.getDueDate()))
+                .count();
+        long onTime = filtered.stream()
+                .filter(t -> t.getDueDate() != null
+                        && t.getCompletedAt() != null
+                        && !t.getCompletedAt().isAfter(t.getDueDate()))
+                .count();
+
+        int totalPages = completed == 0 ? 0 : (int) Math.ceil((double) completed / size);
+        int start = page * size;
+        List<TaskResponse> pageContent = start >= filtered.size()
+                ? List.of()
+                : filtered.subList(start, Math.min(start + size, filtered.size()))
+                        .stream()
+                        .map(TaskService::toTaskResponse)
+                        .toList();
+
+        return new TaskHistoryResponse(pageContent, page, size, completed, totalPages, completed, onTime, late);
     }
 
     @Transactional(readOnly = true)
@@ -149,6 +230,9 @@ public class TaskService {
         }
         task.setDueDate(request.dueDate());
         Long currentAssigneeId = task.getAssignedTo() != null ? task.getAssignedTo().getId() : null;
+        if (task.getStatus() == TaskStatus.DONE && !Objects.equals(request.assignedToId(), currentAssigneeId)) {
+            throw new BadRequestException("Completed tasks cannot be reassigned or unassigned. The assignee must reopen the task first.");
+        }
         if (request.assignedToId() != null) {
             User assignee = userService.getEntityById(request.assignedToId());
             boolean isExistingAssignment = !projectChanged && request.assignedToId().equals(currentAssigneeId);
@@ -184,6 +268,7 @@ public class TaskService {
             throw new AccessDeniedException("Employees cannot delete tasks.");
         }
         verifyProjectManageAccess(task.getProject(), currentUser);
+        kudosRepository.deleteByTask_Id(id);
         taskRepository.delete(task);
     }
 

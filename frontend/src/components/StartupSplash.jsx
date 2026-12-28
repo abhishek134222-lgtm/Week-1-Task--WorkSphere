@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { healthApi } from '../api/client';
+import Logo from './Logo';
 
 export default function StartupSplash({ children }) {
   const [status, setStatus] = useState('checking'); // checking | waking | error | ready
@@ -49,9 +50,7 @@ export default function StartupSplash({ children }) {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-[#F8FAFC] px-6 text-center">
-      <div className="h-12 w-12 rounded-xl bg-[#26344B] text-white flex items-center justify-center text-lg font-bold mb-5">
-        W
-      </div>
+      <Logo size={48} className="mb-5" />
       <h1 className="text-2xl font-bold text-[#1E293B] mb-2">WorkSphere</h1>
       {status === 'error' ? (
         <div className="space-y-4 max-w-sm">

@@ -1,11 +1,16 @@
 package com.worksphere.service;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.worksphere.dto.AssigneeWorkloadResponse;
 import com.worksphere.dto.CreateUserRequest;
 import com.worksphere.dto.UpdateUserRequest;
 import com.worksphere.dto.UserResponse;
@@ -16,11 +21,13 @@ import com.worksphere.exception.TooManyRequestsException;
 import com.worksphere.model.Role;
 import com.worksphere.model.RoleName;
 import com.worksphere.model.User;
+import com.worksphere.repository.KudosRepository;
 import com.worksphere.repository.RoleRepository;
 import com.worksphere.repository.TaskRepository;
 import com.worksphere.repository.TeamMemberRepository;
 import com.worksphere.repository.TeamRepository;
 import com.worksphere.repository.UserRepository;
+import com.worksphere.repository.UserWorkloadCounts;
 import com.worksphere.security.LoginRateLimiter;
 
 @Service
@@ -33,6 +40,7 @@ public class UserService {
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
     private final TaskRepository taskRepository;
+    private final KudosRepository kudosRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginRateLimiter loginRateLimiter;
 
@@ -42,6 +50,7 @@ public class UserService {
             TeamRepository teamRepository,
             TeamMemberRepository teamMemberRepository,
             TaskRepository taskRepository,
+            KudosRepository kudosRepository,
             PasswordEncoder passwordEncoder,
             LoginRateLimiter loginRateLimiter) {
         this.userRepository = userRepository;
@@ -49,6 +58,7 @@ public class UserService {
         this.teamRepository = teamRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.taskRepository = taskRepository;
+        this.kudosRepository = kudosRepository;
         this.passwordEncoder = passwordEncoder;
         this.loginRateLimiter = loginRateLimiter;
     }
@@ -63,6 +73,32 @@ public class UserService {
         return userRepository.findAllByOrderByIdAsc().stream()
                 .filter(User::isActive)
                 .map(AuthService::toUserResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AssigneeWorkloadResponse> findAssigneeWorkloads() {
+        Map<Long, UserWorkloadCounts> countsByUser = taskRepository
+                .countWorkloadByAssignee(LocalDate.now())
+                .stream()
+                .collect(Collectors.toMap(UserWorkloadCounts::getUserId, Function.identity()));
+
+        return userRepository.findAllByOrderByIdAsc().stream()
+                .filter(User::isActive)
+                .map(u -> {
+                    UserWorkloadCounts counts = countsByUser.get(u.getId());
+                    long open = counts != null ? counts.getOpenTasks() : 0L;
+                    long overdue = counts != null ? counts.getOverdueTasks() : 0L;
+                    String level;
+                    if (open >= 7 || overdue >= 3) {
+                        level = "RED";
+                    } else if (open <= 3 && overdue == 0) {
+                        level = "GREEN";
+                    } else {
+                        level = "YELLOW";
+                    }
+                    return new AssigneeWorkloadResponse(u.getId(), u.getName(), open, overdue, level);
+                })
                 .toList();
     }
 
@@ -159,6 +195,9 @@ public class UserService {
         }
         if (taskRepository.existsByAssignedTo_Id(id)) {
             throw new ConflictException("Cannot delete user because they have assigned tasks.");
+        }
+        if (kudosRepository.existsBySender_IdOrRecipient_Id(id, id)) {
+            throw new ConflictException("Cannot delete user because they have sent or received kudos. Deactivate the account instead.");
         }
 
         teamMemberRepository.deleteByUser_Id(id);

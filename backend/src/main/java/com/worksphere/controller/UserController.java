@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import com.worksphere.dto.AssigneeWorkloadResponse;
 import com.worksphere.dto.CreateUserRequest;
 import com.worksphere.dto.DeleteUserRequest;
 import com.worksphere.dto.UpdateUserRequest;
@@ -44,6 +45,12 @@ public class UserController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public List<UserResponse> getAssignees() {
         return userService.findAssignees();
+    }
+
+    @GetMapping("/workload")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<AssigneeWorkloadResponse> getWorkload() {
+        return userService.findAssigneeWorkloads();
     }
 
     @GetMapping("/{id}")

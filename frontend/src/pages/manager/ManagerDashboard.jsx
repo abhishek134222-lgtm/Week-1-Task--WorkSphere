@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardList, Folder, Plus, Trash2, UsersRound } from 'lucide-react';
-import { dashboardApi, projectsApi, tasksApi, teamsApi } from '../../api/client';
+import { CheckCircle2, ClipboardList, Folder, Plus, Presentation, Trash2, UsersRound } from 'lucide-react';
+import { dashboardApi, projectsApi, tasksApi, teamsApi, usersApi } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import StatCard from '../../components/ui/StatCard';
 import KanbanBoard from '../../components/KanbanBoard';
 import Modal from '../../components/ui/Modal';
+import MeetingMode from '../../components/MeetingMode';
 import {
   EmptyState,
   ErrorBanner,
@@ -36,6 +37,8 @@ export default function ManagerDashboard({ tasksOnly = false }) {
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
   const [teams, setTeams] = useState([]);
+  const [workloads, setWorkloads] = useState([]);
+  const [meetingOpen, setMeetingOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -55,16 +58,18 @@ export default function ManagerDashboard({ tasksOnly = false }) {
     }
     setError('');
     try {
-      const [summaryData, tasksData, projectsData, teamsData] = await Promise.all([
+      const [summaryData, tasksData, projectsData, teamsData, workloadData] = await Promise.all([
         tasksOnly ? Promise.resolve(null) : dashboardApi.summary(),
         tasksApi.list(),
         projectsApi.list(),
         teamsApi.list(),
+        usersApi.workload().catch(() => []),
       ]);
       setSummary(summaryData);
       setTasks(tasksData);
       setProjects(projectsData);
       setTeams(teamsData);
+      setWorkloads(workloadData);
       setLastUpdated(new Date());
     } catch (err) {
       const msg = err.message || 'Failed to load manager workspace.';
@@ -189,6 +194,16 @@ export default function ManagerDashboard({ tasksOnly = false }) {
   const openTasksCount = tasks.filter((t) => t.status !== 'DONE').length;
   const completedCount = tasks.filter((t) => t.status === 'DONE').length;
 
+  const boardTasks = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setHours(0, 0, 0, 0);
+    cutoff.setDate(cutoff.getDate() - 7);
+    return tasks.filter((t) => {
+      if (t.status !== 'DONE' || !t.completedAt) return true;
+      return new Date(`${t.completedAt}T00:00:00`) >= cutoff;
+    });
+  }, [tasks]);
+
   const teamWorkload = useMemo(() => {
     const memberMap = new Map();
     for (const team of teams) {
@@ -250,6 +265,18 @@ export default function ManagerDashboard({ tasksOnly = false }) {
 
   const validAssignees = getValidAssigneesForProject(form.projectId);
 
+  const workloadByUserId = useMemo(() => {
+    const map = new Map();
+    for (const w of workloads) {
+      map.set(w.userId, w);
+    }
+    return map;
+  }, [workloads]);
+
+  const selectedWorkload = form.assignedToId
+    ? workloadByUserId.get(Number(form.assignedToId))
+    : null;
+
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -310,9 +337,19 @@ export default function ManagerDashboard({ tasksOnly = false }) {
             <DueThisWeekList tasks={tasks} onSelectTask={openEditModal} />
 
             <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-[#1E293B]">Team Workload</h3>
-                <UsersRound className="h-4 w-4 text-slate-400" />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMeetingOpen(true)}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-medium text-[#1E293B] cursor-pointer"
+                  >
+                    <Presentation className="h-3.5 w-3.5" />
+                    <span>Meeting Mode</span>
+                  </button>
+                  <UsersRound className="h-4 w-4 text-slate-400 hidden sm:block" />
+                </div>
               </div>
               {teamWorkload.length === 0 ? (
                 <p className="text-xs text-slate-500">No team members found.</p>
@@ -358,15 +395,15 @@ export default function ManagerDashboard({ tasksOnly = false }) {
 
         {loading ? (
           <SkeletonBoard />
-        ) : tasks.length === 0 ? (
+        ) : boardTasks.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
-            title="No tasks yet"
-            description="Create a task to start tracking work across your projects."
+            title="No active tasks"
+            description="Create a task or check Task History for older completed work."
           />
         ) : (
           <KanbanBoard
-            tasks={tasks}
+            tasks={boardTasks}
             onStatusChange={handleStatusChange}
             onSelectTask={openEditModal}
             canChangeStatus
@@ -432,7 +469,7 @@ export default function ManagerDashboard({ tasksOnly = false }) {
                   setForm({
                     ...form,
                     projectId: nextProjectId,
-                    assignedToId: keepAssignee ? form.assignedToId : '',
+                    assignedToId: editingTask?.status === 'DONE' || keepAssignee ? form.assignedToId : '',
                   });
                 }}
                 className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
@@ -453,16 +490,43 @@ export default function ManagerDashboard({ tasksOnly = false }) {
               <select
                 id="task-assignee"
                 value={form.assignedToId}
+                disabled={editingTask?.status === 'DONE'}
                 onChange={(e) => setForm({ ...form, assignedToId: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none"
+                className="w-full min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:border-[#26344B] focus:outline-none disabled:bg-slate-50 disabled:text-slate-400"
               >
                 <option value="">Unassigned</option>
-                {validAssignees.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
+                {validAssignees.map((u) => {
+                  const w = workloadByUserId.get(u.id);
+                  const suffix = w
+                    ? ` (${w.openTasks} open, ${w.overdueTasks} overdue — ${w.level})`
+                    : '';
+                  return (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                      {suffix}
+                    </option>
+                  );
+                })}
               </select>
+              {editingTask?.status === 'DONE' && (
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Completed tasks cannot be reassigned or unassigned. The assignee must reopen it first.
+                </p>
+              )}
+              {selectedWorkload && (
+                <p
+                  className={`mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+                    selectedWorkload.level === 'GREEN'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : selectedWorkload.level === 'RED'
+                        ? 'bg-red-50 text-red-700'
+                        : 'bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  Workload: {selectedWorkload.openTasks} open, {selectedWorkload.overdueTasks} overdue (
+                  {selectedWorkload.level})
+                </p>
+              )}
             </div>
           </div>
 
@@ -563,6 +627,13 @@ export default function ManagerDashboard({ tasksOnly = false }) {
           </div>
         </form>
       </Modal>
+
+      <MeetingMode
+        open={meetingOpen}
+        onClose={() => setMeetingOpen(false)}
+        members={teamWorkload}
+        tasks={tasks}
+      />
     </div>
   );
 }
