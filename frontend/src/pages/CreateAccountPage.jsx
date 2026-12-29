@@ -166,9 +166,22 @@ export default function CreateAccountPage() {
               </div>
             </div>
 
-            <p className="text-xs text-[var(--ws-muted)]">
-              Account requests create an <strong className="text-[var(--ws-text)]">Employee</strong> account once approved. Manager and Admin accounts are created by an Admin.
-            </p>
+            <div>
+              <label htmlFor="req-role" className="block text-sm font-medium text-[var(--ws-text)] mb-1.5">
+                Account Type
+              </label>
+              <select
+                id="req-role"
+                value="EMPLOYEE"
+                disabled
+                className="w-full min-h-[44px] rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#1E293B] disabled:opacity-80 focus:border-[#26344B] focus:outline-none"
+              >
+                <option value="EMPLOYEE">Employee</option>
+              </select>
+              <p className="text-[11px] text-[var(--ws-muted)] mt-1">
+                Manager and Admin accounts can only be created by an administrator.
+              </p>
+            </div>
 
             <button
               type="submit"

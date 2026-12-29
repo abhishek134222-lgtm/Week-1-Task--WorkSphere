@@ -1180,7 +1180,6 @@ class ApiHardeningIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REJECTED"));
-
         // Pending user cannot log in
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -1239,7 +1238,7 @@ class ApiHardeningIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsStringIgnoringCase("deactivate")));
 
-        // Admin can still create Manager accounts directly
+        // Admin can still create Manager and Admin accounts directly
         mockMvc.perform(post("/api/users")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
