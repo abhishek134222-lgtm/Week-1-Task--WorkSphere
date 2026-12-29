@@ -1139,11 +1139,11 @@ class ApiHardeningIntegrationTest {
                         .content("{\"name\":\"New Adm\",\"email\":\"newadm@test.local\",\"password\":\"SecretPass1!\",\"role\":\"ADMIN\"}"))
                 .andExpect(status().isBadRequest());
 
-        // Public submission for Employee succeeds
+        // Public submission for Employee (or omitted role) succeeds and sets EMPLOYEE
         mockMvc.perform(post("/api/join-requests")
                         .with(req -> { req.setRemoteAddr("10.0.0.50"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"New Emp\",\"email\":\"newemp@test.local\",\"password\":\"SecretPass1!\",\"role\":\"EMPLOYEE\"}"))
+                        .content("{\"name\":\"New Emp\",\"email\":\"newemp@test.local\",\"password\":\"SecretPass1!\"}"))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.message").exists());
 
@@ -1155,6 +1155,31 @@ class ApiHardeningIntegrationTest {
                 .andExpect(status().isAccepted());
         org.junit.jupiter.api.Assertions.assertEquals(1, joinRequestRepository.countByStatus(JoinRequestStatus.PENDING));
 
+        // Existing legacy pending MANAGER request in DB cannot be approved by Manager or Admin (403); Admin can reject it
+        JoinRequest legacyMgrReq = new JoinRequest();
+        legacyMgrReq.setName("Legacy Mgr");
+        legacyMgrReq.setEmail("legacymgr@test.local");
+        legacyMgrReq.setPasswordHash(passwordEncoder.encode("SecretPass1!"));
+        legacyMgrReq.setRequestedRole(RoleName.MANAGER);
+        legacyMgrReq.setStatus(JoinRequestStatus.PENDING);
+        legacyMgrReq = joinRequestRepository.save(legacyMgrReq);
+
+        mockMvc.perform(post("/api/join-requests/" + legacyMgrReq.getId() + "/approve")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/join-requests/" + legacyMgrReq.getId() + "/approve")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/join-requests/" + legacyMgrReq.getId() + "/reject")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/join-requests/" + legacyMgrReq.getId() + "/reject")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
         // Pending user cannot log in
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -1190,6 +1215,28 @@ class ApiHardeningIntegrationTest {
                         .content("{\"email\":\"newemp@test.local\",\"password\":\"SecretPass1!\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").exists());
+
+        // Deleting a user who approved/rejected a join request returns 409 suggesting deactivation
+        Role managerRole = roleRepository.findByName(RoleName.MANAGER).orElseThrow();
+        User reviewer = createUser("Reviewer Mgr", "reviewer@test.local", "SecretPass1!", managerRole, true);
+        String reviewerToken = jwtService.generateToken(reviewer);
+
+        mockMvc.perform(post("/api/join-requests")
+                        .with(req -> { req.setRemoteAddr("10.0.0.51"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Reviewed Emp\",\"email\":\"reviewedemp@test.local\",\"password\":\"SecretPass1!\",\"role\":\"EMPLOYEE\"}"))
+                .andExpect(status().isAccepted());
+        JoinRequest reviewedReq = joinRequestRepository.findByRequestedRoleOrderByCreatedAtDesc(RoleName.EMPLOYEE).getFirst();
+        mockMvc.perform(post("/api/join-requests/" + reviewedReq.getId() + "/reject")
+                        .header("Authorization", "Bearer " + reviewerToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/api/users/" + reviewer.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"SecretPass1!\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsStringIgnoringCase("deactivate")));
 
         // Admin can still create Manager and Admin accounts directly
         mockMvc.perform(post("/api/users")

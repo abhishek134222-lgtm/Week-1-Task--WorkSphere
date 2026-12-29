@@ -3,7 +3,6 @@ package com.worksphere.dto;
 import com.worksphere.model.RoleName;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public record JoinRequestCreateRequest(
@@ -20,7 +19,6 @@ public record JoinRequestCreateRequest(
         @Size(min = 8, message = "Password must be at least 8 characters")
         String password,
 
-        @NotNull(message = "Role is required")
         RoleName role) {
 }
 
