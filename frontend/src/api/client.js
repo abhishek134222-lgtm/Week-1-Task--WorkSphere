@@ -80,11 +80,7 @@ export const joinRequestsApi = {
   submit: (payload) => request('/api/join-requests', { method: 'POST', body: JSON.stringify(payload) }),
   list: () => request('/api/join-requests'),
   pendingCount: () => request('/api/join-requests/pending-count'),
-  approve: (id, currentPassword) =>
-    request(`/api/join-requests/${id}/approve`, {
-      method: 'POST',
-      body: JSON.stringify(currentPassword ? { currentPassword } : {}),
-    }),
+  approve: (id) => request(`/api/join-requests/${id}/approve`, { method: 'POST' }),
   reject: (id) => request(`/api/join-requests/${id}/reject`, { method: 'POST' }),
 };
 

@@ -22,6 +22,7 @@ import com.worksphere.exception.TooManyRequestsException;
 import com.worksphere.model.Role;
 import com.worksphere.model.RoleName;
 import com.worksphere.model.User;
+import com.worksphere.repository.JoinRequestRepository;
 import com.worksphere.repository.KudosRepository;
 import com.worksphere.repository.RoleRepository;
 import com.worksphere.repository.TaskRepository;
@@ -42,6 +43,7 @@ public class UserService {
     private final TeamMemberRepository teamMemberRepository;
     private final TaskRepository taskRepository;
     private final KudosRepository kudosRepository;
+    private final JoinRequestRepository joinRequestRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginRateLimiter loginRateLimiter;
 
@@ -52,6 +54,7 @@ public class UserService {
             TeamMemberRepository teamMemberRepository,
             TaskRepository taskRepository,
             KudosRepository kudosRepository,
+            JoinRequestRepository joinRequestRepository,
             PasswordEncoder passwordEncoder,
             LoginRateLimiter loginRateLimiter) {
         this.userRepository = userRepository;
@@ -60,6 +63,7 @@ public class UserService {
         this.teamMemberRepository = teamMemberRepository;
         this.taskRepository = taskRepository;
         this.kudosRepository = kudosRepository;
+        this.joinRequestRepository = joinRequestRepository;
         this.passwordEncoder = passwordEncoder;
         this.loginRateLimiter = loginRateLimiter;
     }
@@ -240,6 +244,9 @@ public class UserService {
         }
         if (kudosRepository.existsBySender_IdOrRecipient_Id(id, id)) {
             throw new ConflictException("Cannot delete user because they have sent or received kudos. Deactivate the account instead.");
+        }
+        if (joinRequestRepository.existsByDecidedBy_Id(id)) {
+            throw new ConflictException("Cannot delete user because they have reviewed account requests. Deactivate the account instead.");
         }
 
         teamMemberRepository.deleteByUser_Id(id);

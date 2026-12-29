@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import com.worksphere.dto.JoinRequestCreateRequest;
-import com.worksphere.dto.JoinRequestDecisionRequest;
 import com.worksphere.dto.JoinRequestResponse;
 import com.worksphere.model.User;
 import com.worksphere.service.AuthService;
@@ -61,12 +60,9 @@ public class JoinRequestController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public JoinRequestResponse approve(
             @PathVariable Long id,
-            @RequestBody(required = false) JoinRequestDecisionRequest request,
-            @AuthenticationPrincipal UserDetails principal,
-            HttpServletRequest httpRequest) {
+            @AuthenticationPrincipal UserDetails principal) {
         User decider = authService.getUserEntityByEmail(principal.getUsername());
-        String password = request != null ? request.currentPassword() : null;
-        return joinRequestService.approve(id, password, decider, httpRequest.getRemoteAddr());
+        return joinRequestService.approve(id, decider);
     }
 
     @PostMapping("/{id}/reject")

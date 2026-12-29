@@ -59,6 +59,11 @@ public class JoinRequestService {
         }
         loginRateLimiter.recordFailure(rateKey, clientIp);
 
+        if (request.role() != null && request.role() != RoleName.EMPLOYEE) {
+            throw new BadRequestException(
+                    "Only Employee accounts can be requested. Manager and Admin accounts can only be created by an administrator.");
+        }
+
         String email = request.email().trim().toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(email)
                 || joinRequestRepository.existsByEmailIgnoreCaseAndStatus(email, JoinRequestStatus.PENDING)) {
@@ -69,7 +74,7 @@ public class JoinRequestService {
         jr.setName(request.name().trim());
         jr.setEmail(email);
         jr.setPasswordHash(passwordEncoder.encode(request.password()));
-        jr.setRequestedRole(request.role());
+        jr.setRequestedRole(RoleName.EMPLOYEE);
         jr.setStatus(JoinRequestStatus.PENDING);
         joinRequestRepository.save(jr);
     }
@@ -91,21 +96,13 @@ public class JoinRequestService {
     }
 
     @Transactional
-    public JoinRequestResponse approve(Long id, String currentPassword, User decider, String clientIp) {
+    public JoinRequestResponse approve(Long id, User decider) {
         JoinRequest jr = getEntityById(id);
         verifyDecisionPermission(jr, decider);
 
-        if (jr.getRequestedRole() == RoleName.MANAGER || jr.getRequestedRole() == RoleName.ADMIN) {
-            String rateKey = "approve-elevated:" + decider.getEmail().toLowerCase();
-            if (loginRateLimiter.isBlocked(rateKey, clientIp)) {
-                throw new TooManyRequestsException(
-                        "Too many failed password attempts. Please try again in 15 minutes.");
-            }
-            if (currentPassword == null || !passwordEncoder.matches(currentPassword, decider.getPasswordHash())) {
-                loginRateLimiter.recordFailure(rateKey, clientIp);
-                throw new BadRequestException("Admin password is incorrect.");
-            }
-            loginRateLimiter.reset(rateKey, clientIp);
+        if (jr.getRequestedRole() != RoleName.EMPLOYEE) {
+            throw new AccessDeniedException(
+                    "Only Employee account requests can be approved. Existing Manager or Admin requests can only be rejected.");
         }
 
         if (jr.getStatus() != JoinRequestStatus.PENDING) {
@@ -115,8 +112,8 @@ public class JoinRequestService {
             throw new ConflictException("A user with this email already exists.");
         }
 
-        Role role = roleRepository.findByName(jr.getRequestedRole())
-                .orElseThrow(() -> new ResourceNotFoundException("Role not found: " + jr.getRequestedRole()));
+        Role role = roleRepository.findByName(RoleName.EMPLOYEE)
+                .orElseThrow(() -> new ResourceNotFoundException("Role not found: " + RoleName.EMPLOYEE));
 
         User user = new User();
         user.setName(jr.getName());

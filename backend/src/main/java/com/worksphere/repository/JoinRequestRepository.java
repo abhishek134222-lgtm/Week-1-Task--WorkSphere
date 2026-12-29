@@ -8,6 +8,7 @@ import com.worksphere.model.RoleName;
 
 public interface JoinRequestRepository extends JpaRepository<JoinRequest, Long> {
     boolean existsByEmailIgnoreCaseAndStatus(String email, JoinRequestStatus status);
+    boolean existsByDecidedBy_Id(Long userId);
     List<JoinRequest> findAllByOrderByCreatedAtDesc();
     List<JoinRequest> findByRequestedRoleOrderByCreatedAtDesc(RoleName requestedRole);
     long countByStatus(JoinRequestStatus status);
